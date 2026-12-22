@@ -2,6 +2,9 @@
 
 const $ = selector => document.querySelector(selector);
 const icons = {
+  database: 'M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0m0 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0',
+  activity: 'M2 12h5l3-9 4 18 3-9h5',
+  check: 'm5 12 5 5L20 6',
   plus: 'M12 5v14m-7-7h14',
   x: 'm6 6 12 12M6 18 18 6',
   chat: 'M5 18a3 3 0 0 1-2-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H10l-5 3z',
@@ -207,8 +210,19 @@ let checkTimer;
 let checking = false;
 const stepNames = {
   embeddings: 'Embeddings', database: 'Search index',
-  llm_ensemble: 'Ollama clients', whisper: 'Voice transcription',
+  llm_ensemble: 'Ollama clients', whisper: 'Voice transcription', vision: 'Image analysis',
 };
+
+for (const location of document.querySelectorAll('.locations dd')) {
+  const copy = button('Copy ' + location.previousElementSibling.textContent, async () => {
+    try {
+      await navigator.clipboard.writeText(location.textContent);
+      copy.replaceChildren(icon('check'));
+      setTimeout(() => copy.replaceChildren(icon('copy')), 1400);
+    } catch { notify('Select the path to copy it manually.'); }
+  }, 'copy', 'icon');
+  location.after(copy);
+}
 
 function refreshState() {
   const ready = system.status === 'ready';
@@ -216,9 +230,10 @@ function refreshState() {
   const error = system.status === 'error';
   const empty = files?.length === 0;
   const indexed = system.index_loaded ?? system.db_exists;
+  const noVision = ready && system.vision_model === null;
   const status = error ? 'System unavailable' : !ready ? 'Starting models' : running ? 'Indexing' :
-    ingest.status === 'error' ? 'Index failed' : 'System ready';
-  $('#status').dataset.state = error || ingest.status === 'error' ? 'error' : ready && !running ? 'ready' : 'loading';
+    ingest.status === 'error' ? 'Index failed' : noVision ? 'Vision unavailable' : 'System ready';
+  $('#status').dataset.state = error || ingest.status === 'error' ? 'error' : ready && !running && !noVision ? 'ready' : 'loading';
   $('#status span').textContent = status;
   const showIndex = ready && (running || ingest.status === 'error');
   const action = showIndex ? 'View search index' : 'View system details';
@@ -229,7 +244,11 @@ function refreshState() {
   $('#failure').textContent = system.error_message || 'Could not start the local models.';
   $('#steps').replaceChildren();
   for (const [key, label] of Object.entries(stepNames)) {
-    const value = key === 'database' && ready ? (running ? 'updating' : indexed ? 'ready' : 'empty') : system.steps?.[key] || 'pending';
+    let value = system.steps?.[key] || 'pending';
+    if (key === 'database' && ready) value = running ? 'updating' : indexed ? 'ready' : 'empty';
+    if (key === 'vision') value = ready ? (system.vision_model ? 'ready' : 'unavailable') :
+      system.steps?.whisper === 'ready' ? 'loading' : 'pending';
+    if (error && value === 'loading') value = 'failed';
     const row = element('div');
     const detail = element('dd', '', value.charAt(0).toUpperCase() + value.slice(1));
     detail.dataset.state = value;
@@ -240,20 +259,26 @@ function refreshState() {
   $('#vision').textContent = ready ? system.vision_model || 'Unavailable' : 'Waiting for startup';
   $('#data-path').textContent = system.data_folder || 'Unavailable';
   $('#db-path').textContent = system.db_path || 'Unavailable';
+  document.querySelectorAll('.locations button').forEach(control => {
+    control.disabled = control.previousElementSibling.textContent === 'Unavailable';
+  });
+  $('#check').classList.toggle('checking', checking);
   const started = ingest.timestamp ? new Date(ingest.timestamp * 1000).toLocaleTimeString() : '';
   $('#index-info').textContent = running ? (ingest.phase || 'Updating the search index…') + (started ? ' · Started ' + started : '') :
     (ingest.message || (indexed ? 'Index loaded' : ready ? 'No index loaded' : 'Waiting for startup')) +
     (started ? ' · Last run ' + started : '');
   $('#index-info').classList.toggle('error', ingest.status === 'error');
   const notice = error ? 'Startup failed. View system details' :
+    !ready ? 'Starting local models. View progress' :
+    noVision && imageFile ? 'Image analysis is unavailable. View system details' :
     running ? 'Updating the index. View progress' :
     ingest.status === 'error' ? 'Index update failed. View details' :
     empty ? 'Add sources to ask your first question' :
     ready && !indexed ? 'Build the search index to start asking questions' : '';
   $('#notice').textContent = notice;
   $('#notice').hidden = !notice;
-  $('#notice').onclick = () => navigate(error ? 'system' : 'library');
-  const blocked = !ready || running || uploading || empty || !indexed || busy || recording !== null || requestingMic;
+  $('#notice').onclick = () => navigate(!ready || noVision && imageFile ? 'system' : 'library');
+  const blocked = !ready || running || uploading || empty || !indexed || busy || recording !== null || requestingMic || (noVision && !!imageFile);
   $('#send').disabled = blocked;
   $('#mic').disabled = blocked || !!imageFile || !!question.value.trim();
   $('#mic').title = imageFile || question.value.trim() ? 'Clear the draft to ask by voice' : 'Ask by voice';
@@ -269,6 +294,7 @@ async function checkStatus() {
   checking = true;
   clearTimeout(checkTimer);
   $('#check').disabled = true;
+  $('#check').classList.add('checking');
   const previous = system.status;
   try {
     system = await request('status');
@@ -310,6 +336,17 @@ $('#rebuild').onclick = () => confirmAction('Rebuild search index?',
 
 // Source library
 const fileSize = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.ceil(bytes / 1024) + ' KB';
+let sortKey = 'name';
+let order = 1;
+const sortButtons = document.querySelectorAll('[data-sort]');
+for (const control of sortButtons) {
+  control.onclick = () => {
+    const key = control.dataset.sort;
+    order = key === sortKey ? -order : key === 'name' ? 1 : -1;
+    sortKey = key;
+    renderList();
+  };
+}
 
 function inspect(file) {
   const body = facts([
@@ -333,7 +370,15 @@ function renderList() {
   const term = $('#search').value.trim().toLowerCase();
   const list = $('#files');
   list.replaceChildren();
-  for (const file of files || []) {
+  for (const control of sortButtons) {
+    const selected = control.dataset.sort === sortKey;
+    control.dataset.order = selected ? (order === 1 ? 'asc' : 'desc') : '';
+    control.setAttribute('aria-label', 'Sort by ' + control.textContent + (selected ? (order === 1 ? ', ascending' : ', descending') : ''));
+  }
+  const sorted = [...(files || [])];
+  if (sortKey !== 'name') sorted.sort((a, b) => a[sortKey] - b[sortKey]);
+  if (order === -1) sorted.reverse();
+  for (const file of sorted) {
     if (filter && file.type !== filter || !file.name.toLowerCase().includes(term)) continue;
     const row = element('div', 'row');
     const symbol = element('span', 'file-icon ' + file.type);
@@ -352,10 +397,11 @@ function renderList() {
     }, 'trash', 'icon');
     remove.disabled = $('#drop').disabled;
     row.append(symbol, button(file.name, () => inspect(file), null, 'filename'),
-      element('span', 'date', new Date(file.modified * 1000).toLocaleDateString()),
+      element('span', 'date', new Date(file.modified * 1000).toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'})),
       element('span', 'size', fileSize(file.size)), remove);
     list.append(row);
   }
+  $('#result-total').textContent = files?.length && (filter || term) ? list.children.length + ' of ' + files.length + ' shown' : '';
   if (!list.children.length) list.append(element('p', 'empty', filesError || (files?.length ? 'No matching files' : 'No files yet')));
 }
 $('#filter').onchange = $('#search').oninput = renderList;
@@ -374,6 +420,8 @@ async function loadFiles() {
     filesError = 'Could not load sources';
   }
   $('#file-count').textContent = files?.length ?? '';
+  $('#storage').textContent = files ? files.length + (files.length === 1 ? ' file · ' : ' files · ') +
+    fileSize(files.reduce((total, file) => total + file.size, 0)) : '';
   const sources = $('#sources');
   sources.replaceChildren();
   for (const file of files || []) {
@@ -683,7 +731,16 @@ async function ask(text, file, audio) {
   conversation.hidden = false;
   $('#chat').classList.add('active');
   resizeDraft();
-  const pending = element('div', 'pending', audio ? 'Transcribing your question…' : 'Searching sources and preparing an answer…');
+  const pending = element('div', 'pending', audio ? 'Processing your voice question…' :
+    file ? 'Analyzing the image and searching sources…' : 'Searching sources and preparing an answer…');
+  const elapsed = element('time', '', '0:00');
+  elapsed.setAttribute('aria-hidden', 'true');
+  pending.append(elapsed);
+  const started = Date.now();
+  const timer = setInterval(() => {
+    const seconds = Math.floor((Date.now() - started) / 1000);
+    elapsed.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  }, 1000);
   messages.append(user, pending);
   scrollDown();
   try {
@@ -703,6 +760,7 @@ async function ask(text, file, audio) {
     }
     scrollDown();
   } finally {
+    clearInterval(timer);
     busy = false;
     question.disabled = false;
     refreshState();

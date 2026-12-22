@@ -146,6 +146,7 @@ code {background: var(--hover); font-size: .91em; padding: 2px 4px; border-radiu
 .message-actions button {font-size: .835rem}
 .pending, .empty {color: var(--muted); padding: 12px; font-size: .92rem; overflow-wrap: anywhere}
 .pending:before {content: ""; display: inline-block; width: 12px; height: 12px; border: 2px solid var(--edge); border-top-color: var(--blue); border-radius: 50%; margin-right: 8px; vertical-align: middle; animation: spin .9s linear infinite}
+.pending time {display: inline-block; margin-left: 10px; font-variant-numeric: tabular-nums}
 @keyframes spin {to {transform: rotate(360deg)}}
 details {margin: 14px 0; font-size: .925rem; color: var(--text)}
 summary {font-weight: 560}
@@ -155,9 +156,14 @@ details p {white-space: pre-wrap; margin-top: 6px}
 .page h2 {font-size: 2rem; font-weight: 590; letter-spacing: -.035em}
 .page-body > p {margin-top: 4px; font-size: .98rem}
 h3 {font-size: 1.08rem; font-weight: 600}
-#drop {margin: 26px 0; width: 100%; display: flex; flex-direction: column; gap: 4px; background: var(--rail); color: var(--muted); font-size: .9rem; border: 1px dashed var(--edge); padding: 28px 14px; border-radius: 15px}
-#drop svg {color: var(--blue); margin-bottom: 7px; width: 25px; height: 25px}
-#drop strong {font-size: 1rem; color: var(--ink); font-weight: 550}
+.page-title {display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px}
+#storage, #result-total {font-size: .91rem; color: var(--muted); font-variant-numeric: tabular-nums}
+#result-total:empty {display: none}
+#drop {margin: 23px 0 30px; width: 100%; display: flex; justify-content: start; text-align: left; gap: 16px; background: var(--rail); color: var(--muted); font-size: .9rem; font-weight: 430; border: 1px dashed var(--edge); padding: 24px; border-radius: 15px}
+.tool-icon {display: grid; place-items: center; background: var(--paper); border: 1px solid var(--line); width: 44px; height: 44px; flex: none; border-radius: 12px; color: var(--blue)}
+#drop svg {width: 23px; height: 23px}
+#drop strong {display: block; font-size: 1rem; color: var(--ink); font-weight: 590; margin-bottom: 4px}
+#drop .primary {margin-left: auto; flex: none; font-size: .92rem; border-radius: 9px}
 #drop:hover:enabled, #drop.drag {background: var(--tint); border-color: var(--blue)}
 #upload-state {margin: 0 0 24px; font-size: .91rem}
 progress {display: block; width: 100%; accent-color: var(--fill); height: 8px}
@@ -166,16 +172,37 @@ progress {display: block; width: 100%; accent-color: var(--fill); height: 8px}
 .search:focus-within {border-color: var(--blue)}
 .search input {width: 100%; padding: 0; outline: none}
 .search svg {width: 17px; color: var(--muted)}
-.row {padding: 11px 2px; border-top: 1px solid var(--line); font-size: .92rem; gap: 16px}
+.row, .file-labels {display: grid; grid-template-columns: 32px minmax(0, 1fr) 134px 86px 36px; padding: 10px 8px; font-size: .92rem; gap: 12px}
+.row {border-bottom: 1px solid var(--line)}
+.file-labels {background: var(--rail); border-radius: 7px; padding-block: 4px}
+.file-labels button {font-size: .81rem; color: var(--muted); padding: 5px 0; justify-content: start}
+.file-labels button:first-child {grid-column: 1/3; padding-left: 9px}
+.file-labels button:last-child {justify-content: end}
+.file-labels button[data-order=asc]::after, .file-labels button[data-order=desc]::after {content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: translateY(2px) rotate(-45deg)}
+.file-labels button[data-order=desc]::after {transform: translateY(-2px) rotate(135deg)}
+.row .file-icon {display: grid; place-items: center; border-radius: 8px; background: color-mix(in srgb, currentColor 8%, transparent); height: 34px}
 .row .filename {flex: 1; text-align: left; padding: 5px; display: block}
 .row .date, .row .size {color: var(--muted); font-size: .84rem}
-.row .size {width: 75px; text-align: right}
+.row .size {text-align: right; font-variant-numeric: tabular-nums}
 .row .icon:hover {color: var(--red)}
-.index-row {justify-content: space-between; margin-top: 28px; padding: 22px; background: var(--rail); border-radius: 14px}
-.index-row button {flex: none; background: var(--paper)}
+.index-row {margin-top: 26px; padding: 20px; gap: 16px; background: var(--rail); border-radius: 14px}
+.index-row button {flex: none; background: var(--paper); margin-left: auto}
 .index-row p {font-size: .91rem; color: var(--muted); margin-top: 3px}
 .index-row .error {color: var(--red)}
-.section-head {justify-content: space-between; margin-top: 32px}
+.diagnostics {display: grid; grid-template-columns: 4fr 5fr; gap: 20px; margin-top: 34px}
+.diagnostics section {min-width: 0}
+#system h3 {display: flex; align-items: center; gap: 9px}
+#system h3 svg {color: var(--blue)}
+#steps dd {display: flex; align-items: center; gap: 8px}
+#steps dd::before {content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor}
+#steps dd:not([data-state=ready]) {color: var(--muted)}
+#steps dd:is([data-state=loading],[data-state=updating]) {color: var(--blue)}
+#steps dd:is([data-state=failed],[data-state=unavailable]) {color: var(--red)}
+#check.checking svg {animation: spin .9s linear infinite}
+#system #failure {background: color-mix(in srgb, var(--red) 8%, transparent); color: var(--red); padding: 14px 18px; border-radius: 10px; margin-top: 22px}
+.locations div {align-items: center; padding-block: 8px}
+.locations dd {margin-left: auto}
+.locations svg {width: 17px}
 dl {margin: 13px 0 30px; border: 1px solid var(--line); border-radius: 14px; padding: 0 20px}
 dl div {display: flex; justify-content: space-between; gap: 18px; padding: 14px 0; font-size: .94rem}
 dl div + div {border-top: 1px solid var(--line)}
@@ -199,6 +226,9 @@ dialog::backdrop, #shade {background: #10162960}
   :root {--side: 245px}
   #sidebar {padding-inline: 12px}
   #chat {padding-inline: 24px}
+}
+@media (max-width: 1140px) {
+  .diagnostics {grid-template-columns: 1fr; gap: 0}
 }
 @media (max-width: 860px) {
   #sidebar {display: none; position: fixed; inset: 0 auto 0 0; width: min(305px, 94vw); z-index: 5; padding: 0 16px}
@@ -224,10 +254,16 @@ dialog::backdrop, #shade {background: #10162960}
   #suggestions {margin-top: 17px; gap: 7px}
   #suggestions button {font-size: .81rem; padding: 9px 11px; gap: 6px}
   footer {padding-bottom: 15px}
-  .row {gap: 5px}
-  .row .date {display: none}
-  .row .size {width: auto}
+  .page h2 {font-size: 1.55rem}
+  #check {padding: 7px 9px; font-size: .85rem}
+  #drop {flex-direction: column; text-align: center; gap: 11px; padding: 18px 10px; margin: 17px 0}
+  #drop .primary {margin-left: 0}
+  .row, .file-labels {grid-template-columns: 28px minmax(0, 1fr) 63px 36px; gap: 4px; padding-inline: 0}
+  .row .date, .file-labels [data-sort=modified] {display: none}
+  .row .file-icon {height: 30px}
   .index-row {flex-direction: column; align-items: start; padding: 16px}
+  .index-row .tool-icon {display: none}
+  .index-row button {margin-left: 0}
   .tools {gap: 6px}
   .search, select {padding-inline: 7px; flex-shrink: 0}
   .search {flex: 1; min-width: 0}

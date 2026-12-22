@@ -84,10 +84,16 @@
 
     <section class="view page" id="library" aria-label="Source library" hidden>
       <div class="page-body">
-        <h2>Source library</h2>
-        <p>Files added here are indexed automatically for all chats.</p>
+        <div class="page-title">
+          <h2>Source library</h2>
+          <span id="storage"></span>
+        </div>
         <input type="file" id="upload" accept=".pdf,.wav,.png,.jpg,.jpeg,.webp,.bmp,.gif" multiple hidden>
-        <button id="drop" data-icon="upload"><strong>Choose files or drop them here</strong>PDF, WAV, and images</button>
+        <button id="drop">
+          <span class="tool-icon" data-icon="upload"></span>
+          <span><strong>Drop files here to index them</strong>PDF documents, images, and WAV audio</span>
+          <span class="primary">Choose files</span>
+        </button>
         <div id="upload-state" role="status" hidden><span></span><progress max="1"></progress></div>
         <div class="tools">
           <label class="search" data-icon="search"><input type="search" id="search" placeholder="Search files" aria-label="Search files"></label>
@@ -96,8 +102,15 @@
           </select>
           <button id="refresh" class="icon" data-icon="refresh" aria-label="Refresh files" title="Refresh files"></button>
         </div>
+        <div class="file-labels" aria-label="Sort files">
+          <button data-sort="name">File name</button>
+          <button data-sort="modified">Modified</button>
+          <button data-sort="size">Size</button>
+        </div>
         <div id="files"></div>
+        <p id="result-total" role="status"></p>
         <div class="index-row">
+          <span class="tool-icon" data-icon="database"></span>
           <div><h3>Search index</h3><p id="index-info" role="status"></p></div>
           <button id="rebuild" class="outline" data-icon="refresh">Rebuild index</button>
         </div>
@@ -106,21 +119,27 @@
 
     <section class="view page" id="system" aria-label="System details" hidden>
       <div class="page-body">
-        <h2>System details</h2>
+        <div class="page-title">
+          <h2>System details</h2>
+          <button id="check" class="outline" data-icon="refresh">Check again</button>
+        </div>
         <p>Model initialization and storage on your local server.</p>
-        <div class="section-head"><h3>Startup</h3><button id="check" class="outline" data-icon="refresh">Check again</button></div>
         <p id="failure" role="alert" hidden></p>
-        <dl id="steps"></dl>
-        <h3>Model configuration</h3>
-        <dl>
-          <div><dt>Text embeddings</dt><dd>all-MiniLM-L6-v2</dd></div>
-          <div><dt>Answer models</dt><dd>Mistral, Llama 3, Qwen 3 (4B)</dd></div>
-          <div><dt>Final synthesis</dt><dd>Mistral</dd></div>
-          <div><dt>Vision</dt><dd id="vision"></dd></div>
-          <div><dt>Transcription</dt><dd>Whisper Base · CPU int8</dd></div>
-        </dl>
-        <h3>Local storage</h3>
-        <dl>
+        <div class="diagnostics">
+          <section><h3 data-icon="activity">Startup</h3><dl id="steps"></dl></section>
+          <section>
+            <h3 data-icon="cpu">Model configuration</h3>
+            <dl>
+              <div><dt>Embeddings</dt><dd>all-MiniLM-L6-v2</dd></div>
+              <div><dt>Answers</dt><dd>Mistral, Llama 3, Qwen 3 (4B)</dd></div>
+              <div><dt>Synthesis</dt><dd>Mistral</dd></div>
+              <div><dt>Vision</dt><dd id="vision"></dd></div>
+              <div><dt>Transcription</dt><dd>Whisper Base · CPU int8</dd></div>
+            </dl>
+          </section>
+        </div>
+        <h3 data-icon="database">Local storage</h3>
+        <dl class="locations">
           <div><dt>Server</dt><dd id="server"></dd></div>
           <div><dt>Sources</dt><dd id="data-path"></dd></div>
           <div><dt>ChromaDB</dt><dd id="db-path"></dd></div>
