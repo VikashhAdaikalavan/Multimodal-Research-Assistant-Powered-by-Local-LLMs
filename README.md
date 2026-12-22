@@ -2,8 +2,15 @@
 
 A local web application for searching and asking questions about research papers and documents. It lets you type queries, record voice questions, or upload images (like schematics or photos of drones). The system retrieves relevant documentation from a vector database and answers using an ensemble of local models.
 
-The Rag is built using Langchain and Ollama models
-The backend is built with FastAPI and the frontend is standard HTML, CSS, and plain JavaScript (no React or build steps needed) using Google Antigravity.
+FastAPI serves the interface directly from `src/static`. The responsive layout, icons, and Instrument Sans font run locally without a frontend build step.
+
+## Using the workspace
+
+* Open **Source library** to add PDFs, images, or WAV recordings. Use search and file type filters to find files. The filters only change the list. Chat searches the full index.
+* In **Research chat**, select a starter to draft a question or press **Ctrl+K** (**⌘K** on Mac) to focus the input. Press **Enter** to send and **Shift+Enter** for a new line. **Attach image** adds an image to one question. The microphone sends a separate voice question.
+* Select the passage count beside an answer to inspect the retrieved text and filter by source file. On wide screens the passages open beside the answer. Lower search distances indicate closer matches. Use **Copy** or **Read aloud** to reuse an answer.
+* **New chat** and page reloads clear the conversation. The light or dark theme preference stays in the browser.
+* **System details** shows startup progress, model configuration, and the server's actual storage paths. The sidebar button opens the menu on narrow screens.
 
 ## Key Features
 
@@ -12,11 +19,11 @@ The backend is built with FastAPI and the frontend is standard HTML, CSS, and pl
 * **Image Queries**: You can upload images. The system uses a local vision model (Qwen 2.5-VL or Llava) to generate a text description of the image, then queries the vector index using that description.
 * **Voice Transcription**: Record voice queries directly from your browser. The frontend records the audio, converts it to a 16kHz mono WAV file in JavaScript, and sends it to the backend to be transcribed via faster-whisper.
 * **Text-to-Speech**: An optional feature on the frontend that reads responses aloud using the browser's native speech synthesis API.
-* **Automatic Re-indexing**: The backend watches the document folder. Uploading or deleting files from the web interface triggers a background script to rebuild the Chroma database index automatically.
+* **Automatic Re-indexing**: Uploading or deleting files through the interface triggers a background index rebuild. After changing files outside the app, use **Source library → Rebuild index**.
 
 ## Tech Stack
 
-* **Frontend**: HTML5, CSS (with a custom dark glassmorphism design), and vanilla JavaScript.
+* **Frontend**: HTML5, CSS, and vanilla JavaScript. The bundled font is distributed under the [SIL Open Font License](src/static/OFL.txt).
 * **Backend and Logic**: Langchain, PyPDF/PyMuPDF for reading documents, ChromaDB for vector storage, FastAPI.
 * **Models**:
   * Embedding Model: MiniLM-L6 (via sentence-transformers).
@@ -87,7 +94,7 @@ You need the following installed on your machine:
      cd src
      python -m uvicorn app:app --host 127.0.0.1 --port 8000
      ```
-     Open `http://127.0.0.1:8000` in your browser. On the first load, wait for the loading screen to complete as it spins up the local models.
+     Open `http://127.0.0.1:8000` in your browser. You can draft questions while the models start. Sending requires a loaded index.
    * **To run the Terminal Client**:
      ```bash
      cd src
@@ -96,6 +103,18 @@ You need the following installed on your machine:
 
 6. **Stop the application**:
    * **Web UI or Terminal Client**: Go to the terminal window where the process is active and press `Ctrl + C` to stop the running server or script.
+
+## Frontend checks
+
+The browser tests use a simulated API and microphone. They leave local models, source files, and the search index untouched. With Node.js 22 and Chrome installed, run the following from the repository root.
+
+```sh
+cd tests/frontend
+npm ci
+npm test
+```
+
+Set `BROWSER_CHANNEL=msedge` to use Edge. The test dependencies are optional when running the application.
 
 ## Project Directory Map
 
@@ -119,7 +138,12 @@ You need the following installed on your machine:
     └── static/              # Web assets
         ├── index.html       # UI layout
         ├── style.css        # Stylesheet
-        └── app.js           # Client logic & voice recorder
+        ├── app.js           # Client logic and voice recorder
+        ├── wav.js           # Local WAV encoding
+        ├── terrain.js       # Empty chat illustration
+        ├── layers.svg       # Workspace icon
+        ├── font.css         # Bundled Instrument Sans
+        └── OFL.txt          # Font license
 ```
 
 ## Troubleshooting
