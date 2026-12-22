@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import json
 
 # Load environment configuration
+# Respect the paths selected by the desktop launcher or the calling process.
 load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
 
 # Set up paths
@@ -190,6 +191,8 @@ def get_status():
         "error_message": state["error_message"],
         "db_path": DB_PATH,
         "db_exists": db_exists,
+        "index_loaded": getattr(retrieval, "vector_store", None) is not None,
+        "vision_model": getattr(vision_llm, "model", None) if state["status"] == "ready" else None,
         "data_folder": DATA_FOLDER
     }
 
