@@ -1,974 +1,794 @@
-/* ==========================================================================
-   Multimodal Research RAG Client Javascript - App Controller & Audio WAV Recorder
-   ========================================================================== */
+'use strict';
 
-// --- Global States ---
-let currentTab = 'chat-view';
-let isInitializing = true;
-let isRecording = false;
-let audioContext = null;
-let mediaStream = null;
-let scriptProcessor = null;
-let audioSamples = [];
-let voiceTimerInterval = null;
-let voiceDurationSeconds = 0;
-let attachedImageFile = null;
-let activeUtterance = null;
-let pollIngestInterval = null;
-let ingestTimerInterval = null;
-let ingestSeconds = 0;
-let conversationHistory = [];
+const $ = selector => document.querySelector(selector);
+const icons = {
+  plus: 'M12 5v14m-7-7h14',
+  x: 'm6 6 12 12M6 18 18 6',
+  chat: 'M5 18a3 3 0 0 1-2-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H10l-5 3z',
+  library: 'M4 4v16M8 4v16m4-14v14m3-16 5 16',
+  panel: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2M9 4v16',
+  cpu: 'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3',
+  chevron: 'm9 6 6 6-6 6',
+  help: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2.2c-1 .7-2 1-2 2.8m0 3h.01',
+  moon: 'M20.8 14A9.1 9.1 0 0 1 10 3.2 9.1 9.1 0 1 0 20.8 14Z',
+  sun: 'M17 12a5 5 0 1 0-10 0 5 5 0 1 0 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+  clip: 'm9 13 7-7a3 3 0 0 1 4.3 4.2L11 19.5a5 5 0 0 1-7.1-7.1l9-9M7 15l9-9',
+  mic: 'M9 5a3 3 0 1 1 6 0v7a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1m-7 8v3',
+  up: 'M12 20V4m-7 7 7-7 7 7',
+  summary: 'M6 3h9l4 4v14H5V3zm3 6h4m-4 4h6m-6 4h4',
+  compare: 'M3 6h7v13H3zm11-2h7v13h-7z',
+  bulb: 'M9 17c0-3-4-3.5-4-8a7 7 0 0 1 14 0c0 4.5-4 5-4 8Zm1 4h4',
+  lock: 'M5 10h14v11H5zm3 0V7a4 4 0 1 1 8 0v3m-4 5v2',
+  upload: 'M12 16V3M6 9l6-6 6 6M3 15v4q0 2 2 2h14q2 0 2-2v-4',
+  search: 'M17 10a7 7 0 1 0-14 0 7 7 0 1 0 14 0m-2 5 6 6',
+  refresh: 'M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6m6 5a9 9 0 0 1-16 4l-2-3m0 6v-6h6',
+  pdf: 'M6 2h8l5 5v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1ZM14 2v6h5M9 12h6m-6 4h5',
+  image: 'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 18l5-5 3 3 5-6 5 5M10 8a1.5 1.5 0 1 0-3 0 1.5 1.5 0 1 0 3 0',
+  audio: 'M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4',
+  trash: 'M3 6h18m-12 0V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7',
+  copy: 'M8 8h13v13H8zM3 16V3h13',
+  speaker: 'M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
+};
 
-// --- Initialize App ---
-document.addEventListener('DOMContentLoaded', () => {
-  initTheme();
-  setupTabs();
-  checkSystemStatus();
-  loadDocumentList();
-  
-  // Check ingestion status on load in case a build is already running
-  checkIngestStatus();
-  pollIngestInterval = setInterval(checkIngestStatus, 3000);
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  path.setAttribute('d', icons[name] || icons.summary);
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.75');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.append(path);
+  return svg;
+}
+
+function element(tag, className = '', text = '') {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function button(label, action, symbol, className = '') {
+  const node = element('button', className, className === 'icon' ? '' : label);
+  node.type = 'button';
+  node.title = label;
+  if (className === 'icon') node.setAttribute('aria-label', label);
+  if (symbol) node.prepend(icon(symbol));
+  node.onclick = action;
+  return node;
+}
+
+document.querySelectorAll('[data-icon]').forEach(node => node.prepend(icon(node.dataset.icon)));
+
+let toastTimer;
+function notify(message) {
+  clearTimeout(toastTimer);
+  $('#toast').textContent = message;
+  $('#toast').hidden = false;
+  toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 4600);
+}
+
+async function request(path, options) {
+  const response = await fetch('/api/' + path, options);
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data === null) {
+    throw new Error(typeof data?.detail === 'string' ? data.detail : 'Server error (' + response.status + ')');
+  }
+  return data;
+}
+
+const dialog = $('dialog');
+function setDialogContent(title, body, actions) {
+  $('#dialog-title').textContent = title;
+  $('#dialog-body').replaceChildren(body);
+  $('#dialog-actions').replaceChildren(...actions);
+}
+function showDialog(title, body, ...actions) {
+  closePassages();
+  setDialogContent(title, body, actions);
+  dialog.showModal();
+  $('#dismiss').focus();
+}
+
+function confirmAction(title, text, label, action, danger = false) {
+  showDialog(title, text,
+    button('Cancel', () => dialog.close(), null, 'outline'),
+    button(label, () => { dialog.close(); action(); }, null, danger ? 'primary danger' : 'primary'));
+}
+
+function facts(rows) {
+  const list = element('dl');
+  for (const [label, value] of rows) {
+    const row = element('div');
+    row.append(element('dt', '', label), element('dd', '', value));
+    list.append(row);
+  }
+  return list;
+}
+
+// Workspace navigation
+const mobile = matchMedia('(max-width: 860px)');
+const question = $('#question');
+let view = 'chat';
+function menu(open) {
+  document.body.classList.toggle('menu', open);
+  $('#shade').hidden = !open;
+  $('main').inert = open;
+  $('#sidebar-toggle').setAttribute('aria-expanded', mobile.matches ? open : !document.body.classList.contains('collapsed'));
+  if (open) $('#close-sidebar').focus();
+}
+
+function closeMenu() {
+  menu(false);
+  $('#sidebar-toggle').focus();
+}
+
+$('#sidebar-toggle').onclick = () => {
+  if (!mobile.matches) document.body.classList.toggle('collapsed');
+  menu(mobile.matches);
+};
+$('#shade').onclick = $('#close-sidebar').onclick = closeMenu;
+mobile.onchange = () => menu(false);
+menu(false);
+
+function navigate(next) {
+  if (next !== 'chat') {
+    closePassages();
+    stopVoice(false);
+    stopSpeech();
+  }
+  view = next;
+  if (document.body.classList.contains('menu')) closeMenu();
+  document.querySelectorAll('.view').forEach(panel => { panel.hidden = panel.id !== view; });
+  document.querySelectorAll('aside [data-view]').forEach(node => {
+    if (node.dataset.view === view) node.setAttribute('aria-current', 'page');
+    else node.removeAttribute('aria-current');
+  });
+  $('#view-title').textContent = $('#' + view).getAttribute('aria-label');
+  if (view === 'library') loadFiles();
+  if (view === 'system') checkStatus();
+}
+
+document.querySelectorAll('[data-view]').forEach(node => {
+  node.onclick = () => navigate(node.dataset.view);
+});
+function updateTheme() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const label = dark ? 'Use light mode' : 'Use dark mode';
+  $('#theme').replaceChildren(icon(dark ? 'sun' : 'moon'));
+  $('#theme').setAttribute('aria-label', label);
+  $('#theme').title = label;
+}
+$('#theme').onclick = () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('theme', theme); } catch {}
+  updateTheme();
+  drawTerrain();
+};
+updateTheme();
+
+$('#help').onclick = () => {
+  const content = element('div');
+  content.append('Add PDFs, images, or WAV files to the source library. Attaching an image in chat uses it for that question only. Voice questions are sent separately.',
+    facts([['Focus question', 'Ctrl / ⌘ + K'], ['Send', 'Enter'], ['New line', 'Shift + Enter'], ['Close panel', 'Esc']]),
+    'This chat lasts until you start a new one or refresh. Check answers against the retrieved passages.');
+  showDialog('Help and shortcuts', content);
+};
+document.addEventListener('keydown', event => {
+  if (dialog.matches(':modal')) return;
+  if (event.key === 'Escape') {
+    if (recording) stopVoice(false);
+    else if (passageButton) closePassages(true);
+    else if (document.body.classList.contains('menu')) closeMenu();
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    navigate('chat');
+    question.focus();
+  }
 });
 
-// --- Theme Switcher ---
-function initTheme() {
-  const savedTheme = localStorage.getItem('theme') || 'dark';
-  document.documentElement.setAttribute('data-theme', savedTheme);
-  updateThemeUI(savedTheme);
+// Readiness and indexing
+let system = {status: 'loading'};
+let ingest = {status: 'idle'};
+let files = null;
+let filesError = '';
+let busy = false;
+let uploading = false;
+let recording = null;
+let requestingMic = false;
+let imageFile = null;
+let checkTimer;
+let checking = false;
+const stepNames = {
+  embeddings: 'Embeddings', database: 'Search index',
+  llm_ensemble: 'Ollama clients', whisper: 'Voice transcription',
+};
+
+function refreshState() {
+  const ready = system.status === 'ready';
+  const running = ingest.status === 'running';
+  const error = system.status === 'error';
+  const empty = files?.length === 0;
+  const indexed = system.index_loaded ?? system.db_exists;
+  const status = error ? 'System unavailable' : !ready ? 'Starting models' : running ? 'Indexing' :
+    ingest.status === 'error' ? 'Index failed' : 'System ready';
+  $('#status').dataset.state = error || ingest.status === 'error' ? 'error' : ready && !running ? 'ready' : 'loading';
+  $('#status span').textContent = status;
+  const showIndex = ready && (running || ingest.status === 'error');
+  const action = showIndex ? 'View search index' : 'View system details';
+  $('#status').setAttribute('aria-label', status + '. ' + action);
+  $('#status').title = status + ' · ' + action;
+  $('#status').onclick = () => navigate(showIndex ? 'library' : 'system');
+  $('#failure').hidden = !error;
+  $('#failure').textContent = system.error_message || 'Could not start the local models.';
+  $('#steps').replaceChildren();
+  for (const [key, label] of Object.entries(stepNames)) {
+    const value = key === 'database' && ready ? (running ? 'updating' : indexed ? 'ready' : 'empty') : system.steps?.[key] || 'pending';
+    const row = element('div');
+    const detail = element('dd', '', value.charAt(0).toUpperCase() + value.slice(1));
+    detail.dataset.state = value;
+    row.append(element('dt', '', label), detail);
+    $('#steps').append(row);
+  }
+  $('#server').textContent = location.host;
+  $('#vision').textContent = ready ? system.vision_model || 'Unavailable' : 'Waiting for startup';
+  $('#data-path').textContent = system.data_folder || 'Unavailable';
+  $('#db-path').textContent = system.db_path || 'Unavailable';
+  const started = ingest.timestamp ? new Date(ingest.timestamp * 1000).toLocaleTimeString() : '';
+  $('#index-info').textContent = running ? (ingest.phase || 'Updating the search index…') + (started ? ' · Started ' + started : '') :
+    (ingest.message || (indexed ? 'Index loaded' : ready ? 'No index loaded' : 'Waiting for startup')) +
+    (started ? ' · Last run ' + started : '');
+  $('#index-info').classList.toggle('error', ingest.status === 'error');
+  const notice = error ? 'Startup failed. View system details' :
+    running ? 'Updating the index. View progress' :
+    ingest.status === 'error' ? 'Index update failed. View details' :
+    empty ? 'Add sources to ask your first question' :
+    ready && !indexed ? 'Build the search index to start asking questions' : '';
+  $('#notice').textContent = notice;
+  $('#notice').hidden = !notice;
+  $('#notice').onclick = () => navigate(error ? 'system' : 'library');
+  const blocked = !ready || running || uploading || empty || !indexed || busy || recording !== null || requestingMic;
+  $('#send').disabled = blocked;
+  $('#mic').disabled = blocked || !!imageFile || !!question.value.trim();
+  $('#mic').title = imageFile || question.value.trim() ? 'Clear the draft to ask by voice' : 'Ask by voice';
+  $('#attach').disabled = busy || requestingMic || !!recording;
+  $('#new-chat').disabled = busy || !!recording || requestingMic;
+  $('#rebuild').disabled = $('#drop').disabled = $('#add-source').disabled = !ready || running || uploading || busy || !!recording;
+  $('#rebuild').disabled ||= !files?.length;
+  document.querySelectorAll('#files .icon').forEach(node => { node.disabled = $('#drop').disabled; });
 }
 
-function toggleTheme() {
-  const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
-  const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', newTheme);
-  localStorage.setItem('theme', newTheme);
-  updateThemeUI(newTheme);
-}
-
-function updateThemeUI(theme) {
-  const themeText = document.getElementById('theme-text');
-  const lightIcon = document.querySelector('.theme-icon-light');
-  const darkIcon = document.querySelector('.theme-icon-dark');
-  
-  if (!themeText || !lightIcon || !darkIcon) return;
-  
-  if (theme === 'light') {
-    themeText.textContent = 'Dark Mode';
-    lightIcon.style.display = 'none';
-    darkIcon.style.display = 'block';
-  } else {
-    themeText.textContent = 'Light Mode';
-    lightIcon.style.display = 'block';
-    darkIcon.style.display = 'none';
+async function checkStatus() {
+  if (checking) return;
+  checking = true;
+  clearTimeout(checkTimer);
+  $('#check').disabled = true;
+  const previous = system.status;
+  try {
+    system = await request('status');
+    if (previous !== system.status || filesError) loadFiles();
+  } catch {
+    system = {status: 'error', error_message: 'Could not reach the local server. Start the assistant and check again.'};
+  } finally {
+    checking = false;
+    $('#check').disabled = false;
+    refreshState();
+    checkTimer = setTimeout(checkStatus, system.status === 'ready' ? 30000 : 2500);
   }
 }
+$('#check').onclick = checkStatus;
 
-// --- Tab Switching ---
-function setupTabs() {
-  const navItems = document.querySelectorAll('.nav-item');
-  const panels = document.querySelectorAll('.tab-panel');
-  
-  navItems.forEach(item => {
-    item.addEventListener('click', () => {
-      const tabName = item.getAttribute('data-tab');
-      if (!tabName) return;
-      
-      navItems.forEach(nav => nav.classList.remove('active'));
-      panels.forEach(p => p.classList.remove('active'));
-      
-      item.classList.add('active');
-      document.getElementById(tabName).classList.add('active');
-      currentTab = tabName;
-    });
+async function pollIngest() {
+  try {
+    const next = await request('ingest/status');
+    const finished = next.status !== 'running' && (ingest.status === 'running' || next.timestamp !== ingest.timestamp);
+    ingest = next;
+    if (finished) {
+      checkStatus();
+      loadFiles();
+    }
+    refreshState();
+  } catch { /* The startup poll reports disconnections. */ }
+  setTimeout(pollIngest, 2000);
+}
+
+$('#rebuild').onclick = () => confirmAction('Rebuild search index?',
+  'The assistant will replace the index using all supported files in the source library. Chat will pause during the rebuild.',
+  'Rebuild', async () => {
+    try {
+      ingest = await request('ingest', {method: 'POST'});
+      refreshState();
+    } catch (err) { notify(err.message); }
+  });
+
+
+// Source library
+const fileSize = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.ceil(bytes / 1024) + ' KB';
+
+function inspect(file) {
+  const body = facts([
+    ['Type', file.type === 'pdf' ? 'PDF' : file.type],
+    ['Size', fileSize(file.size)],
+    ['Modified', new Date(file.modified * 1000).toLocaleString()],
+  ]);
+  showDialog(file.name, body,
+    button('Show in library', () => {
+      dialog.close();
+      $('#search').value = file.name;
+      $('#filter').value = '';
+      navigate('library');
+      renderList();
+      $('#search').focus();
+    }, 'library', 'outline'));
+}
+
+function renderList() {
+  const filter = $('#filter').value;
+  const term = $('#search').value.trim().toLowerCase();
+  const list = $('#files');
+  list.replaceChildren();
+  for (const file of files || []) {
+    if (filter && file.type !== filter || !file.name.toLowerCase().includes(term)) continue;
+    const row = element('div', 'row');
+    const symbol = element('span', 'file-icon ' + file.type);
+    symbol.append(icon(file.type));
+    const remove = button('Delete ' + file.name, () => {
+      confirmAction('Delete this source?', file.name + ' will be deleted from the local source folder. This cannot be undone.',
+        'Delete', async () => {
+          remove.disabled = true;
+          try {
+            await request('documents/' + encodeURIComponent(file.name), {method: 'DELETE'});
+            await loadFiles();
+            notify('Source deleted');
+            $('#search').focus();
+          } catch (err) { notify(err.message); remove.disabled = false; }
+        }, true);
+    }, 'trash', 'icon');
+    remove.disabled = $('#drop').disabled;
+    row.append(symbol, button(file.name, () => inspect(file), null, 'filename'),
+      element('span', 'date', new Date(file.modified * 1000).toLocaleDateString()),
+      element('span', 'size', fileSize(file.size)), remove);
+    list.append(row);
+  }
+  if (!list.children.length) list.append(element('p', 'empty', filesError || (files?.length ? 'No matching files' : 'No files yet')));
+}
+$('#filter').onchange = $('#search').oninput = renderList;
+
+let latestLoad = 0;
+async function loadFiles() {
+  const load = ++latestLoad;
+  try {
+    const data = await request('documents');
+    if (load !== latestLoad) return;
+    files = data.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+    filesError = '';
+  } catch {
+    if (load !== latestLoad) return;
+    files = null;
+    filesError = 'Could not load sources';
+  }
+  $('#file-count').textContent = files?.length ?? '';
+  const sources = $('#sources');
+  sources.replaceChildren();
+  for (const file of files || []) {
+    const entry = button(file.name, () => inspect(file));
+    const symbol = element('span', 'file-icon ' + file.type);
+    symbol.append(icon(file.type));
+    entry.replaceChildren(symbol, element('span', 'filename', file.name), element('span', 'size', fileSize(file.size)));
+    sources.append(entry);
+  }
+  if (!files?.length) sources.append(element('p', 'empty', filesError || 'No sources yet'));
+  renderList();
+  refreshState();
+}
+$('#refresh').onclick = loadFiles;
+
+const drop = $('#drop');
+const upload = $('#upload');
+drop.onclick = $('#add-source').onclick = () => upload.click();
+upload.onchange = () => {
+  uploadFiles([...upload.files]);
+  upload.value = '';
+};
+drop.ondragover = event => { event.preventDefault(); drop.classList.add('drag'); };
+drop.ondragleave = () => drop.classList.remove('drag');
+drop.ondrop = event => {
+  event.preventDefault();
+  drop.classList.remove('drag');
+  if (!drop.disabled) uploadFiles([...event.dataTransfer.files]);
+};
+
+function sendFile(file, progress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/documents/upload');
+    xhr.upload.onprogress = event => { if (event.lengthComputable) progress(event.loaded / event.total); };
+    xhr.onload = () => xhr.status === 200 ? resolve() : reject(new Error('Upload failed'));
+    xhr.onerror = () => reject(new Error('Connection lost'));
+    const data = new FormData();
+    data.set('file', file);
+    xhr.send(data);
   });
 }
 
-// --- System Status Check & Polling ---
-async function checkSystemStatus(isRetry = false) {
-  const errorBox = document.getElementById('init-error-box');
-  const errorText = document.getElementById('init-error-text');
-  
-  if (isRetry) {
-    errorBox.style.display = 'none';
+async function uploadFiles(batch) {
+  if (!batch.length || uploading) return;
+  if (!files) return notify('Refresh the library before uploading files.');
+  const names = new Set(files.map(file => file.name.toLowerCase()));
+  const extensions = upload.accept.split(',');
+  for (const file of batch) {
+    const name = file.name.toLowerCase();
+    if (!extensions.some(ext => name.endsWith(ext))) return notify('Unsupported file type for ' + file.name);
+    if (names.has(name)) return notify('Duplicate filename. Rename ' + file.name + ' before uploading.');
+    names.add(name);
   }
-  
-  try {
-    const res = await fetch('/api/status');
-    if (!res.ok) {
-      throw new Error(`API returned HTTP ${res.status}`);
-    }
-    const data = await res.json();
-    
-    // Update step markers
-    updateInitStep('step-embeddings', data.steps.embeddings);
-    updateInitStep('step-database', data.steps.database);
-    updateInitStep('step-llm_ensemble', data.steps.llm_ensemble);
-    updateInitStep('step-whisper', data.steps.whisper);
-    
-    // Set config values in diagnostics tab
-    document.getElementById('diag-data-folder').textContent = data.data_folder;
-    document.getElementById('diag-db-path').textContent = data.db_path;
-    
-    if (data.status === 'ready') {
-      isInitializing = false;
-      document.getElementById('init-overlay').classList.add('hidden');
-      document.querySelector('.quick-status .status-dot').className = 'status-dot online';
-      document.querySelector('.quick-status .status-desc').textContent = 'All models online';
-    } else if (data.status === 'error') {
-      throw new Error(data.error_message || "Unknown model loading failure.");
-    } else {
-      // Still loading, check again in 2 seconds
-      setTimeout(checkSystemStatus, 2000);
-    }
-    
-  } catch (err) {
-    isInitializing = true;
-    errorText.textContent = err.message || "Failed to establish socket connection with backend api.";
-    errorBox.style.display = 'block';
-    
-    document.querySelector('.quick-status .status-dot').className = 'status-dot';
-    document.querySelector('.quick-status .status-desc').textContent = 'System offline';
+  uploading = true;
+  refreshState();
+  $('#search').value = $('#filter').value = '';
+  navigate('library');
+  $('#upload-state').hidden = false;
+  const failed = [];
+  for (const [index, file] of batch.entries()) {
+    $('#upload-state span').textContent = 'Uploading ' + file.name + ' (' + (index + 1) + '/' + batch.length + ')';
+    const progress = value => { $('progress').value = (index + value) / batch.length; };
+    progress(0);
+    try { await sendFile(file, progress); }
+    catch { failed.push(file.name); }
   }
+  uploading = false;
+  $('#upload-state').hidden = true;
+  await loadFiles();
+  notify(failed.length ? 'Upload failed for ' + failed.join(', ') : 'Upload complete. Indexing will start automatically.');
 }
 
-function updateInitStep(stepId, status) {
-  const row = document.getElementById(stepId);
-  if (!row) return;
-  
-  row.className = `step-row ${status}`;
-  const statusLabel = row.querySelector('.step-status');
-  
-  if (status === 'ready') {
-    statusLabel.textContent = '✓ Ready';
-  } else if (status === 'loading') {
-    statusLabel.textContent = '⚡ Ingesting...';
-  } else if (status === 'error') {
-    statusLabel.textContent = '✕ Error';
-  } else if (status === 'empty') {
-    statusLabel.textContent = '⚠ Empty Index';
-  } else {
-    statusLabel.textContent = 'Pending';
-  }
+// Composer and conversation
+const conversation = $('#conversation');
+const messages = $('#messages');
+const historyTurns = [];
+const scrollDown = () => { conversation.scrollTop = conversation.scrollHeight; };
+function resizeDraft() {
+  question.style.height = 'auto';
+  question.style.height = question.scrollHeight + 'px';
+  $('#mic').disabled = $('#send').disabled || !!imageFile || !!question.value.trim();
+  $('#mic').title = imageFile || question.value.trim() ? 'Clear the draft to ask by voice' : 'Ask by voice';
 }
-
-// --- Textarea Expand & Key Events ---
-function handleTextareaKey(e) {
-  // Enter submits, Shift+Enter inserts newline
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    document.getElementById('chat-form').requestSubmit();
+question.oninput = resizeDraft;
+question.onkeydown = event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    if (!$('#send').disabled) $('#composer').requestSubmit();
   }
-  
-  // Autosize
-  const textarea = e.target;
-  textarea.style.height = 'auto';
-  textarea.style.height = Math.min(textarea.scrollHeight, 120) + 'px';
-}
+};
+document.querySelectorAll('[data-prompt]').forEach(node => {
+  node.onclick = () => {
+    question.setRangeText(node.dataset.prompt, question.selectionStart, question.selectionEnd, 'end');
+    resizeDraft();
+    question.focus();
+  };
+});
 
-// --- Image Attachment handling ---
-function handleImageAttachment(e) {
-  const file = e.target.files[0];
+function attach(file) {
+  const preview = $('#attachment img');
+  if (imageFile) URL.revokeObjectURL(preview.src);
+  imageFile = file;
+  $('#attachment').hidden = !file;
+  if (file) {
+    preview.src = URL.createObjectURL(file);
+    $('#attachment span').textContent = file.name;
+  } else preview.removeAttribute('src');
+  refreshState();
+}
+$('#detach').onclick = () => { attach(null); question.focus(); };
+$('#attach').onclick = () => $('#image-input').click();
+$('#image-input').onchange = event => {
+  const file = event.target.files[0];
+  event.target.value = '';
   if (!file) return;
-  
-  if (!file.type.startsWith('image/')) {
-    alert('Please select an image file (JPG, PNG, WEBP).');
-    return;
-  }
-  
-  attachedImageFile = file;
-  
-  // Show preview
-  const reader = new FileReader();
-  reader.onload = (event) => {
-    document.getElementById('preview-img').src = event.target.result;
-    document.getElementById('attachment-filename').textContent = file.name;
-    document.getElementById('attachment-preview').style.display = 'flex';
-  };
-  reader.readAsDataURL(file);
-}
+  if (!file.type.startsWith('image/')) return notify('Choose an image file.');
+  attach(file);
+  question.focus();
+};
 
-function removeImageAttachment() {
-  attachedImageFile = null;
-  document.getElementById('image-query-input').value = '';
-  document.getElementById('attachment-preview').style.display = 'none';
-  document.getElementById('preview-img').src = '';
-}
-
-// --- Chat Form Submission ---
-async function handleChatSubmit(e) {
-  e.preventDefault();
-  
-  if (isInitializing) return;
-  
-  const textInput = document.getElementById('chat-input');
-  const queryText = textInput.value.trim();
-  
-  if (!queryText && !attachedImageFile) {
-    return; // Nothing to search
+$('#new-chat').onclick = () => {
+  function reset() {
+    closePassages();
+    stopSpeech();
+    for (const img of messages.querySelectorAll('.user img')) URL.revokeObjectURL(img.src);
+    messages.replaceChildren();
+    historyTurns.length = 0;
+    conversation.hidden = true;
+    $('#chat').classList.remove('active');
+    question.value = '';
+    attach(null);
+    navigate('chat');
+    resizeDraft();
+    question.focus();
   }
-  
-  const historyToSend = JSON.stringify(conversationHistory);
-  
-  // Add User Message Bubble
-  appendChatMessage('user', queryText, attachedImageFile);
-  
-  // Save references and clear inputs
-  const queryToSend = queryText;
-  const imageToSend = attachedImageFile;
-  
-  textInput.value = '';
-  textInput.style.height = 'auto';
-  removeImageAttachment();
-  
-  // Disable UI inputs
-  toggleInputState(false);
-  
-  // Show Typing Indicator
-  document.getElementById('typing-indicator').style.display = 'flex';
-  scrollChatToBottom();
-  
-  try {
-    const formData = new FormData();
-    formData.append('query', queryToSend || 'Describe this image.');
-    formData.append('history', historyToSend);
-    if (imageToSend) {
-      formData.append('image', imageToSend);
-    }
-    
-    const res = await fetch('/api/query', {
-      method: 'POST',
-      body: formData
-    });
-    
-    if (!res.ok) {
-      const errData = await res.json();
-      throw new Error(errData.detail || 'Failed to query RAG model ensemble.');
-    }
-    
-    const data = await res.json();
-    
-    // Append Bot response
-    appendChatMessage('bot', data.answer, null, data.sources, data.image_description);
-    
-  } catch (err) {
-    console.error(err);
-    appendChatMessage('bot', `⚠ **Error querying research assistant**: ${err.message}`, null);
-  } finally {
-    // Hide Typing Indicator and Enable UI
-    document.getElementById('typing-indicator').style.display = 'none';
-    toggleInputState(true);
-    scrollChatToBottom();
-    textInput.focus();
-  }
-}
+  if (messages.children.length || question.value || imageFile) {
+    confirmAction('Start a new chat?', 'This clears the current conversation and draft. Your source library stays available.', 'New chat', reset);
+  } else reset();
+};
 
-function toggleInputState(enabled) {
-  document.getElementById('chat-input').disabled = !enabled;
-  document.getElementById('send-btn').disabled = !enabled;
-  document.getElementById('voice-record-btn').disabled = !enabled;
-}
-
-// --- Chat Messages Rendering (Custom Markdown Parser) ---
-function appendChatMessage(sender, text, imageFile = null, sources = [], imageDesc = null) {
-  // Update conversational memory (only store text for context)
-  if (text && !text.includes('(Voice Recording sent...)')) {
-    conversationHistory.push({ role: sender, content: text });
-    if (conversationHistory.length > 10) {
-      conversationHistory.shift();
-    }
-  }
-  
-  const chatHistory = document.getElementById('chat-history');
-  
-  const messageDiv = document.createElement('div');
-  messageDiv.className = `chat-message ${sender}`;
-  
-  // Avatar
-  const avatar = document.createElement('div');
-  avatar.className = 'message-avatar';
-  avatar.textContent = sender === 'user' ? 'ME' : 'AI';
-  messageDiv.appendChild(avatar);
-  
-  // Bubble
-  const bubble = document.createElement('div');
-  bubble.className = 'message-bubble';
-  
-  // Render attached image in bubble if user message
-  if (sender === 'user' && imageFile) {
-    const imgWrapper = document.createElement('div');
-    imgWrapper.className = 'message-attached-image';
-    imgWrapper.style.maxWidth = '250px';
-    imgWrapper.style.borderRadius = '8px';
-    imgWrapper.style.overflow = 'hidden';
-    imgWrapper.style.marginBottom = '10px';
-    imgWrapper.style.border = '1px solid var(--panel-border)';
-    
-    const img = document.createElement('img');
-    img.style.width = '100%';
-    img.style.display = 'block';
-    
-    const reader = new FileReader();
-    reader.onload = (e) => { img.src = e.target.result; };
-    reader.readAsDataURL(imageFile);
-    
-    imgWrapper.appendChild(img);
-    bubble.appendChild(imgWrapper);
-  }
-  
-  // Text content
-  const textDiv = document.createElement('div');
-  textDiv.className = 'message-text';
-  textDiv.innerHTML = formatMarkdown(text);
-  bubble.appendChild(textDiv);
-  
-  // If bot responded with image description, render it as collapsible segment
-  if (sender === 'bot' && imageDesc) {
-    const imgDescDiv = document.createElement('div');
-    imgDescDiv.className = 'message-image-description';
-    imgDescDiv.style.marginTop = '10px';
-    imgDescDiv.style.padding = '8px 12px';
-    imgDescDiv.style.background = 'rgba(244, 63, 94, 0.05)';
-    imgDescDiv.style.borderLeft = '3px solid var(--accent-pink)';
-    imgDescDiv.style.borderRadius = '4px';
-    imgDescDiv.style.fontSize = '0.85rem';
-    imgDescDiv.innerHTML = `<strong>Vision Description:</strong> ${formatMarkdown(imageDesc)}`;
-    bubble.appendChild(imgDescDiv);
-  }
-  
-  // Add sources citations accordion if present
-  if (sender === 'bot' && sources && sources.length > 0) {
-    const sourcesContainer = document.createElement('div');
-    sourcesContainer.className = 'message-sources';
-    
-    const sourceBtn = document.createElement('button');
-    sourceBtn.className = 'sources-header-btn';
-    sourceBtn.innerHTML = `
-      <svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-      Show Reference Sources (${sources.length})
-    `;
-    
-    const sourceContent = document.createElement('div');
-    sourceContent.className = 'sources-content';
-    sourceContent.style.display = 'none';
-    
-    // Draw source cards
-    sources.forEach(src => {
-      const card = document.createElement('div');
-      card.className = 'source-card';
-      
-      const filename = src.filename || 'Source Document';
-      const scorePct = Math.max(0, (1 - src.score) * 100).toFixed(1); // Format distance score to confidence % (min 0%)
-      const cleanContent = src.content.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-      
-      card.innerHTML = `
-        <div class="source-meta">
-          <span class="source-filename" title="${src.source}">${filename}</span>
-          <span class="source-score" title="Distance score: ${src.score.toFixed(4)}">Match: ${scorePct}%</span>
-        </div>
-        <div class="source-snippet" title="Click to view full chunk">${cleanContent}</div>
-      `;
-      
-      // Click card to show snippet modal
-      card.addEventListener('click', () => {
-        alert(`Source file: ${src.source}\nMatch: ${scorePct}%\n\nExcerpt:\n${cleanContent}`);
-      });
-      
-      sourceContent.appendChild(card);
-    });
-    
-    sourceBtn.addEventListener('click', () => {
-      const isOpen = sourceBtn.classList.toggle('open');
-      sourceContent.style.display = isOpen ? 'grid' : 'none';
-      scrollChatToBottom();
-    });
-    
-    sourcesContainer.appendChild(sourceBtn);
-    sourcesContainer.appendChild(sourceContent);
-    bubble.appendChild(sourcesContainer);
-  }
-  
-  // Speak Answer button (TTS) for bot responses
-  if (sender === 'bot') {
-    const actionsContainer = document.createElement('div');
-    actionsContainer.className = 'message-actions';
-    
-    const speakBtn = document.createElement('button');
-    speakBtn.className = 'btn-message-action';
-    speakBtn.innerHTML = `
-      <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" class="tts-icon"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
-      Read Aloud
-    `;
-    
-    speakBtn.addEventListener('click', () => {
-      toggleSpeech(text, speakBtn);
-    });
-    
-    actionsContainer.appendChild(speakBtn);
-    bubble.appendChild(actionsContainer);
-  }
-  
-  messageDiv.appendChild(bubble);
-  chatHistory.appendChild(messageDiv);
-  scrollChatToBottom();
-}
-
-function scrollChatToBottom() {
-  const container = document.getElementById('chat-history');
-  container.scrollTop = container.scrollHeight;
-}
-
-// --- Markdown-Lite Formatting parser ---
-function formatMarkdown(text) {
-  if (!text) return "";
-  
-  let html = text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-
-  // Bold (**text**)
-  html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-  
-  // Code block (`code`)
-  html = html.replace(/`(.*?)`/g, '<code>$1</code>');
-  
-  // Headers (### title)
-  html = html.replace(/^### (.*?)$/gm, '<h3>$1</h3>');
-  html = html.replace(/^## (.*?)$/gm, '<h2>$1</h2>');
-  html = html.replace(/^# (.*?)$/gm, '<h1>$1</h1>');
-  
-  // Bullet lists (- or *)
-  html = html.replace(/^\s*[-*]\s+(.*?)$/gm, '<li>$1</li>');
-  html = html.replace(/(?:<li>.*?<\/li>\s*)+/g, '<ul>$&</ul>');
-  
-  // Number lists (1. title)
-  html = html.replace(/^\s*(\d+)\.\s+(.*?)$/gm, '<ol-item>$2</ol-item>');
-  html = html.replace(/(?:<ol-item>.*?<\/ol-item>\s*)+/g, '<ol>$&</ol>');
-  html = html.replace(/<ol-item>(.*?)<\/ol-item>/g, '<li>$1</li>');
-  
-  // Multi line spacing
-  html = html.split('\n\n').map(p => {
-    const trimmed = p.trim();
-    if (trimmed.startsWith('<h') || trimmed.startsWith('<ul') || trimmed.startsWith('<ol')) {
-      return trimmed;
-    }
-    return `<p>${trimmed.replace(/\n/g, '<br>')}</p>`;
-  }).join('');
-  
-  return html;
-}
-
-// --- Text-To-Speech browser API ---
-function toggleSpeech(text, button) {
-  const synth = window.speechSynthesis;
-  
-  // If already speaking
-  if (synth.speaking && activeUtterance) {
-    synth.cancel();
-    document.querySelectorAll('.btn-message-action.speaking').forEach(btn => {
-      btn.classList.remove('speaking');
-      btn.innerHTML = btn.innerHTML.replace('Stop Audio', 'Read Aloud');
-    });
-    activeUtterance = null;
-    return;
-  }
-  
-  // Start speaking
-  // Strip Markdown markers for clean TTS output
-  const cleanText = text.replace(/\*\*|`/g, '').replace(/###|##|#/g, '');
-  
-  activeUtterance = new SpeechSynthesisUtterance(cleanText);
-  button.classList.add('speaking');
-  button.innerHTML = button.innerHTML.replace('Read Aloud', 'Stop Audio');
-  
-  activeUtterance.onend = () => {
-    button.classList.remove('speaking');
-    button.innerHTML = button.innerHTML.replace('Stop Audio', 'Read Aloud');
-    activeUtterance = null;
-  };
-  
-  activeUtterance.onerror = () => {
-    button.classList.remove('speaking');
-    button.innerHTML = button.innerHTML.replace('Stop Audio', 'Read Aloud');
-    activeUtterance = null;
-  };
-  
-  synth.speak(activeUtterance);
-}
-
-// --- Client-Side Audio Recording (WAV Encoder) ---
-async function toggleAudioRecording() {
-  if (isRecording) {
-    stopRecording();
-  } else {
-    startRecording();
-  }
-}
-
-async function startRecording() {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    
-    isRecording = true;
-    mediaStream = stream;
-    audioSamples = [];
-    voiceDurationSeconds = 0;
-    
-    // Set up Audio Context and processing nodes
-    // Note: Whisper expects 16000Hz mono.
-    // We create AudioContext with standard/native rates, collect buffers, 
-    // and manually downsample on stop to ensure it runs cleanly on all browsers.
-    audioContext = new (window.AudioContext || window.webkitAudioContext)();
-    const source = audioContext.createMediaStreamSource(stream);
-    
-    // Create script processor (buffer size 4096)
-    scriptProcessor = audioContext.createScriptProcessor(4096, 1, 1);
-    
-    scriptProcessor.onaudioprocess = (e) => {
-      if (!isRecording) return;
-      const inputBuffer = e.inputBuffer.getChannelData(0);
-      // Clone floats
-      audioSamples.push(new Float32Array(inputBuffer));
-    };
-    
-    source.connect(scriptProcessor);
-    scriptProcessor.connect(audioContext.destination);
-    
-    // Toggle overlays and triggers
-    document.getElementById('voice-overlay').style.display = 'flex';
-    document.getElementById('voice-record-btn').classList.add('recording');
-    
-    // Run Timer
-    document.getElementById('voice-timer').textContent = '00:00';
-    voiceTimerInterval = setInterval(() => {
-      voiceDurationSeconds++;
-      const mins = String(Math.floor(voiceDurationSeconds / 60)).padStart(2, '0');
-      const secs = String(voiceDurationSeconds % 60).padStart(2, '0');
-      document.getElementById('voice-timer').textContent = `${mins}:${secs}`;
-      
-      // Auto stop after 60 seconds
-      if (voiceDurationSeconds >= 60) {
-        stopRecording();
+// Treat all model output, filenames and excerpts as text. Format only simple Markdown.
+function formatAnswer(text) {
+  const body = element('div');
+  let list;
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^\s*(#{1,6}|[-*]|\d+\.)\s+(.*)/);
+    const marker = match?.[1];
+    const item = marker && !marker.startsWith('#');
+    if (!item) list = null;
+    if (!line.trim()) continue;
+    if (item) {
+      const type = /\d/.test(marker) ? 'ol' : 'ul';
+      if (list?.localName !== type) {
+        list = element(type);
+        body.append(list);
       }
-    }, 1000);
-    
-  } catch (err) {
-    console.error('Mic initialization failed:', err);
-    alert('Could not start recording. Please grant microphone access permission in your browser.');
+    }
+    const block = element(item ? 'li' : marker ? 'h3' : 'p');
+    const content = match ? match[2] : line;
+    for (const part of content.split(/(\*\*.+?\*\*|`.+?`)/g)) {
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) block.append(element('strong', '', part.slice(2, -2)));
+      else if (part.startsWith('`') && part.endsWith('`') && part.length > 2) block.append(element('code', '', part.slice(1, -1)));
+      else block.append(part);
+    }
+    (list || body).append(block);
   }
+  return body;
 }
 
-async function stopRecording() {
-  if (!isRecording) return;
-  
-  isRecording = false;
-  
-  // Clear recording timer
-  clearInterval(voiceTimerInterval);
-  
-  // Disable recording processor links
-  if (scriptProcessor) {
-    scriptProcessor.disconnect();
-    scriptProcessor = null;
+// Keep the answer and its retrieved text readable together on wide screens.
+const dock = matchMedia('(min-width: 1160px)');
+let passageButton = null;
+function closePassages(restoreFocus = false) {
+  if (!passageButton) return;
+  const previous = passageButton;
+  passageButton = null;
+  previous.setAttribute('aria-expanded', 'false');
+  dialog.removeAttribute('data-passages');
+  dialog.close();
+  if (restoreFocus) previous.focus();
+}
+dialog.oncancel = event => {
+  if (!passageButton) return;
+  event.preventDefault();
+  closePassages(true);
+};
+$('#dismiss').onclick = () => passageButton ? closePassages(true) : dialog.close();
+dock.onchange = () => closePassages(true);
+
+function showPassages(sources, control) {
+  if (passageButton === control) return closePassages(true);
+  closePassages();
+  passageButton = control;
+  control.setAttribute('aria-expanded', 'true');
+  const body = element('div', 'passages');
+  const filter = element('select');
+  filter.setAttribute('aria-label', 'Filter passages by file');
+  const filenames = sources.map(src => src.filename || 'Unknown source');
+  filter.add(new Option('All files (' + sources.length + (sources.length === 1 ? ' passage)' : ' passages)'), ''));
+  for (const name of new Set(filenames)) {
+    filter.add(new Option(name + ' (' + filenames.filter(file => file === name).length + ')', name));
   }
-  
-  if (audioContext) {
-    audioContext.close();
-    audioContext = null;
+  const list = element('div', 'passage-list');
+  function update() {
+    list.replaceChildren();
+    sources.forEach((src, index) => {
+      if (filter.value && filenames[index] !== filter.value) return;
+      const details = element('details');
+      const title = element('summary', '', (index + 1) + '. ' + filenames[index]);
+      title.title = src.source || '';
+      details.append(title);
+      if (Number.isFinite(src.score)) details.append(element('small', '', 'Distance ' + src.score.toFixed(4)));
+      // Some PDFs encode list bullets using the private Wingdings range.
+      const excerpt = (src.content || '').replace(/^(\s*)[\uf0d8\uf0b7]/gm, '$1•');
+      details.append(element('p', '', excerpt));
+      details.open = !list.children.length;
+      list.append(details);
+    });
+    list.scrollTop = 0;
   }
-  
-  if (mediaStream) {
-    mediaStream.getTracks().forEach(track => track.stop());
-    mediaStream = null;
+  filter.onchange = update;
+  update();
+  body.append(filter, element('small', '', 'Lower search distances indicate closer matches.'), list);
+  setDialogContent('Retrieved passages', body, []);
+  dialog.setAttribute('data-passages', '');
+  if (dock.matches) dialog.show();
+  else dialog.showModal();
+  $('#dismiss').focus();
+  if (dock.matches) control.closest('article').scrollIntoView({block: 'start'});
+}
+
+let speech;
+function stopSpeech() {
+  if (!speech) return;
+  const {control} = speech;
+  speech = null;
+  speechSynthesis.cancel();
+  control.replaceChildren(icon('speaker'), 'Read aloud');
+}
+function readAloud(answer, control) {
+  const same = speech?.control === control;
+  stopSpeech();
+  if (same) return;
+  if (!window.speechSynthesis) return notify('Speech playback is unavailable in this browser.');
+  const utterance = new SpeechSynthesisUtterance(answer.replace(/[#*`]/g, ''));
+  speech = {control, utterance};
+  control.replaceChildren(icon('speaker'), 'Stop audio');
+  utterance.onend = utterance.onerror = () => {
+    if (speech?.utterance === utterance) stopSpeech();
+  };
+  speechSynthesis.speak(utterance);
+}
+
+function renderAnswer({answer, sources, image_description}) {
+  const message = element('article', 'assistant message');
+  const byline = element('div', 'byline', 'Research assistant');
+  const logo = element('img');
+  logo.src = 'layers.svg';
+  logo.alt = '';
+  byline.prepend(logo);
+  message.append(byline, formatAnswer(answer));
+  if (image_description) {
+    const description = element('details');
+    description.append(element('summary', '', 'Image description'), element('p', '', image_description));
+    message.append(description);
   }
-  
-  // Hide UI overlays
-  document.getElementById('voice-overlay').style.display = 'none';
-  document.getElementById('voice-record-btn').classList.remove('recording');
-  
-  // Downsample and encode float samples to standard WAV
-  if (audioSamples.length === 0) return;
-  
-  // Show Typing Indicator
-  toggleInputState(false);
-  document.getElementById('typing-indicator').style.display = 'flex';
-  document.getElementById('typing-indicator').querySelector('.status-text').textContent = 'Transcribing your voice query...';
-  
+  const actions = element('div', 'message-actions');
+  if (sources?.length) {
+    const passages = button(sources.length + (sources.length === 1 ? ' passage' : ' passages'),
+      event => showPassages(sources, event.currentTarget), 'library', 'outline');
+    passages.setAttribute('aria-expanded', 'false');
+    byline.append(passages);
+  }
+  actions.append(button('Read aloud', event => readAloud(answer, event.currentTarget), 'speaker'),
+    button('Copy', async () => {
+      try { await navigator.clipboard.writeText(answer); notify('Answer copied'); }
+      catch { notify('Clipboard access is unavailable. Select the text to copy it.'); }
+    }, 'copy'));
+  message.append(actions);
+  return message;
+}
+
+async function ask(text, file, audio) {
+  if (busy) return;
+  closePassages();
+  busy = true;
+  stopSpeech();
+  const data = new FormData();
+  data.set('history', JSON.stringify(historyTurns.slice(-10)));
+  if (audio) data.set('audio', audio, 'query.wav');
+  else {
+    data.set('query', text || 'Describe this image.');
+    if (file) data.set('image', file);
+  }
+  const user = element('div', 'user message', audio ? 'Voice question' : text);
+  if (file) {
+    const img = element('img');
+    img.alt = file.name;
+    img.src = URL.createObjectURL(file);
+    img.onload = scrollDown;
+    user.prepend(img);
+  }
+  question.value = '';
+  question.disabled = true;
+  attach(null);
+  conversation.hidden = false;
+  $('#chat').classList.add('active');
+  resizeDraft();
+  const pending = element('div', 'pending', audio ? 'Transcribing your question…' : 'Searching sources and preparing an answer…');
+  messages.append(user, pending);
+  scrollDown();
   try {
-    // 1. Flatten all float arrays
-    let totalLength = 0;
-    audioSamples.forEach(arr => totalLength += arr.length);
-    const flattenedSamples = new Float32Array(totalLength);
-    let offset = 0;
-    audioSamples.forEach(arr => {
-      flattenedSamples.set(arr, offset);
-      offset += arr.length;
-    });
-    
-    // 2. Downsample Float samples to 16000Hz (required by Whisper)
-    // Assume input sample rate is browser's context rate, usually 44100Hz or 48000Hz.
-    const browserSampleRate = audioContext ? audioContext.sampleRate : 48000;
-    const downsampledSamples = downsampleBuffer(flattenedSamples, browserSampleRate, 16000);
-    
-    // 3. Package as WAV blob
-    const wavBlob = encodeWAV(downsampledSamples, 16000);
-    
-    const historyToSend = JSON.stringify(conversationHistory);
-    
-    // Add user message with voice label
-    appendChatMessage('user', '🎙️ (Voice Recording sent...)');
-    
-    // Upload WAV to backend for Whisper transcription
-    const formData = new FormData();
-    formData.append('audio', wavBlob, 'query.wav');
-    formData.append('history', historyToSend);
-    
-    const res = await fetch('/api/voice-query', {
-      method: 'POST',
-      body: formData
-    });
-    
-    if (!res.ok) {
-      const errData = await res.json();
-      throw new Error(errData.detail || 'Whisper voice transcription failed.');
-    }
-    
-    const data = await res.json();
-    
-    // Replace the voice placeholder with the transcribed text
-    const chatHistory = document.getElementById('chat-history');
-    const userMsgs = chatHistory.querySelectorAll('.chat-message.user');
-    if (userMsgs.length > 0) {
-      const lastUserMsg = userMsgs[userMsgs.length - 1];
-      const bubble = lastUserMsg.querySelector('.message-text');
-      bubble.innerHTML = `🎙️ "${data.transcription}"`;
-    }
-    
-    // Update memory with transcription
-    conversationHistory.push({ role: 'user', content: data.transcription });
-    
-    // Show synthesised output
-    appendChatMessage('bot', data.answer, null, data.sources);
-    
+    const result = await request(audio ? 'voice-query' : 'query', {method: 'POST', body: data});
+    if (result.error || !result.answer) throw new Error(result.error || 'No answer returned.');
+    if (audio) user.textContent = result.transcription;
+    pending.replaceWith(renderAnswer(result));
+    historyTurns.push({role: 'user', content: result.transcription || data.get('query')}, {role: 'assistant', content: result.answer});
+    user.scrollIntoView({block: 'start'});
   } catch (err) {
-    console.error(err);
-    appendChatMessage('bot', `⚠ **Voice transcription failed**: ${err.message}`, null);
+    pending.replaceWith(element('p', 'message error', err.message));
+    if (!audio) {
+      user.querySelectorAll('img').forEach(img => URL.revokeObjectURL(img.src));
+      user.remove();
+      question.value = text;
+      attach(file);
+    }
+    scrollDown();
   } finally {
-    document.getElementById('typing-indicator').style.display = 'none';
-    document.getElementById('typing-indicator').querySelector('.status-text').textContent = 'Generating synthesised response...';
-    toggleInputState(true);
-    scrollChatToBottom();
+    busy = false;
+    question.disabled = false;
+    refreshState();
+    resizeDraft();
+    if (view === 'chat' && !dialog.open && !mobile.matches) question.focus({preventScroll: true});
   }
 }
+$('#composer').onsubmit = event => {
+  event.preventDefault();
+  if ($('#send').disabled) return;
+  const text = question.value.trim();
+  if (text || imageFile) ask(text, imageFile);
+  else question.focus();
+};
 
-// WAV Downsampling function
-function downsampleBuffer(buffer, inputSampleRate, outputSampleRate) {
-  if (inputSampleRate === outputSampleRate) {
-    return buffer;
-  }
-  const sampleRateRatio = inputSampleRate / outputSampleRate;
-  const newLength = Math.round(buffer.length / sampleRateRatio);
-  const result = new Float32Array(newLength);
-  let offsetResult = 0;
-  let offsetBuffer = 0;
-  while (offsetResult < result.length) {
-    const nextOffsetBuffer = Math.round((offsetResult + 1) * sampleRateRatio);
-    let accum = 0, count = 0;
-    for (let i = offsetBuffer; i < nextOffsetBuffer && i < buffer.length; i++) {
-      accum += buffer[i];
-      count++;
-    }
-    result[offsetResult] = count > 0 ? accum / count : 0;
-    offsetResult++;
-    offsetBuffer = nextOffsetBuffer;
-  }
-  return result;
-}
 
-// WAV Byte Encoder
-function encodeWAV(samples, sampleRate) {
-  const buffer = new ArrayBuffer(44 + samples.length * 2);
-  const view = new DataView(buffer);
-
-  writeString(view, 0, 'RIFF');
-  view.setUint32(4, 36 + samples.length * 2, true);
-  writeString(view, 8, 'WAVE');
-  writeString(view, 12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeString(view, 36, 'data');
-  view.setUint32(40, samples.length * 2, true);
-
-  floatTo16BitPCM(view, 44, samples);
-
-  return new Blob([view], { type: 'audio/wav' });
-}
-
-function floatTo16BitPCM(output, offset, input) {
-  for (let i = 0; i < input.length; i++, offset += 2) {
-    let s = Math.max(-1, Math.min(1, input[i]));
-    output.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
-  }
-}
-
-function writeString(view, offset, string) {
-  for (let i = 0; i < string.length; i++) {
-    view.setUint8(offset + i, string.charCodeAt(i));
-  }
-}
-
-// --- Knowledge Base - Document List Loader ---
-async function loadDocumentList() {
-  const documentList = document.getElementById('document-list');
+// Decode at the browser's audio rate before converting to Whisper's 16 kHz mono WAV.
+$('#mic').onclick = async () => {
+  requestingMic = true;
+  question.disabled = true;
+  refreshState();
+  stopSpeech();
+  let stream;
   try {
-    const res = await fetch('/api/documents');
-    if (!res.ok) throw new Error('Failed to retrieve file repository list.');
-    const files = await res.json();
-    
-    document.getElementById('file-count').textContent = files.length;
-    
-    if (files.length === 0) {
-      documentList.innerHTML = '<div class="empty-docs">No documents uploaded. Drag and drop files above!</div>';
+    if (!window.MediaRecorder || !window.AudioContext) throw new Error('Recording unavailable');
+    stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    if (view !== 'chat') {
+      stream.getTracks().forEach(track => track.stop());
       return;
     }
-    
-    documentList.innerHTML = '';
-    
-    files.forEach(file => {
-      const row = document.createElement('div');
-      row.className = `doc-row ${file.type}`;
-      
-      const sizeKB = (file.size / 1024).toFixed(1);
-      
-      // Icon mapping based on extension types
-      let svgIcon = '';
-      if (file.type === 'pdf') {
-        svgIcon = `<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>`;
-      } else if (file.type === 'audio') {
-        svgIcon = `<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>`;
-      } else if (file.type === 'image') {
-        svgIcon = `<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>`;
-      } else {
-        svgIcon = `<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>`;
-      }
-      
-      row.innerHTML = `
-        <div class="doc-info">
-          <span class="doc-icon">${svgIcon}</span>
-          <div>
-            <div class="doc-name" title="${file.name}">${file.name}</div>
-            <span class="doc-size">${sizeKB} KB</span>
-          </div>
-        </div>
-        <button class="btn-delete" title="Delete document">
-          <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-        </button>
-      `;
-      
-      // Handle delete click
-      row.querySelector('.btn-delete').addEventListener('click', async (e) => {
-        e.stopPropagation();
-        if (confirm(`Are you sure you want to delete ${file.name}?`)) {
-          try {
-            const delRes = await fetch(`/api/documents/${file.name}`, { method: 'DELETE' });
-            if (!delRes.ok) throw new Error('Failed to delete file.');
-            loadDocumentList();
-          } catch (err) {
-            alert(err.message);
-          }
+    const recorder = new MediaRecorder(stream);
+    const session = {recorder, chunks: [], send: false};
+    recorder.ondataavailable = event => session.chunks.push(event.data);
+    recorder.onerror = () => { stopVoice(false); notify('Recording failed. Please try again.'); };
+    recorder.onstop = async () => {
+      stream.getTracks().forEach(track => track.stop());
+      clearInterval(session.timer);
+      $('#recording').hidden = true;
+      let context;
+      try {
+        if (session.send) {
+          context = new AudioContext();
+          const blob = new Blob(session.chunks, {type: recorder.mimeType});
+          const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+          const samples = downsampleBuffer(decoded.getChannelData(0), decoded.sampleRate, 16000);
+          ask('', null, encodeWAV(samples, 16000));
         }
-      });
-      
-      documentList.appendChild(row);
-    });
-    
-  } catch (err) {
-    documentList.innerHTML = `<div class="empty-docs">Error loading repository: ${err.message}</div>`;
-  }
-}
-
-// --- Knowledge Base - Document Upload Dropzone ---
-const dropZone = document.getElementById('drop-zone');
-
-['dragenter', 'dragover'].forEach(eventName => {
-  dropZone.addEventListener(eventName, (e) => {
-    e.preventDefault();
-    dropZone.style.borderColor = 'rgba(88, 101, 242, 0.7)';
-    dropZone.style.background = 'rgba(88, 101, 242, 0.04)';
-  }, false);
-});
-
-['dragleave', 'drop'].forEach(eventName => {
-  dropZone.addEventListener(eventName, (e) => {
-    e.preventDefault();
-    dropZone.style.borderColor = 'rgba(255, 255, 255, 0.1)';
-    dropZone.style.background = 'rgba(255, 255, 255, 0.01)';
-  }, false);
-});
-
-dropZone.addEventListener('drop', (e) => {
-  const dt = e.dataTransfer;
-  const files = dt.files;
-  uploadFiles(files);
-});
-
-function handleFileUpload(e) {
-  const files = e.target.files;
-  uploadFiles(files);
-}
-
-async function uploadFiles(files) {
-  if (files.length === 0) return;
-  
-  const progressContainer = document.getElementById('upload-progress-container');
-  const progressBar = document.getElementById('upload-progress-bar');
-  const progressLabel = document.getElementById('upload-progress-label');
-  
-  progressContainer.style.display = 'block';
-  
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
-    progressLabel.textContent = `Uploading ${file.name} (${i + 1}/${files.length})...`;
-    progressBar.style.width = '0%';
-    
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      
-      // XHR upload wrapper to track upload percentage
-      await new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', '/api/documents/upload', true);
-        
-        xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) {
-            const percent = Math.round((event.loaded / event.total) * 100);
-            progressBar.style.width = percent + '%';
-          }
-        };
-        
-        xhr.onload = () => {
-          if (xhr.status === 200) {
-            resolve();
-          } else {
-            reject(new Error(`Server error HTTP ${xhr.status}`));
-          }
-        };
-        
-        xhr.onerror = () => reject(new Error('Network upload error.'));
-        xhr.send(formData);
-      });
-      
-    } catch (err) {
-      alert(`Failed to upload ${file.name}: ${err.message}`);
-    }
-  }
-  
-  // Hide progress and reload files
-  progressBar.style.width = '100%';
-  progressLabel.textContent = 'All uploads complete!';
-  setTimeout(() => {
-    progressContainer.style.display = 'none';
-  }, 1500);
-  
-  loadDocumentList();
-}
-
-// --- Database Ingestion Wizard ---
-async function triggerIngestion() {
-  if (confirm('Are you sure you want to rebuild the vector index?\nThis will clear the current database cache and rebuild embeddings for all documents in the Data folder.')) {
-    try {
-      const res = await fetch('/api/ingest', { method: 'POST' });
-      if (!res.ok) throw new Error('Could not trigger parser pipeline.');
-      
-      const data = await res.json();
-      console.log('Ingestion triggered:', data);
-      
-      // Transition UI
-      toggleIngestUI(true);
-      
-    } catch (err) {
-      alert(err.message);
-    }
-  }
-}
-
-function toggleIngestUI(isRunning) {
-  const statusBox = document.getElementById('ingest-status-box');
-  const idleBox = document.getElementById('ingest-idle-box');
-  
-  if (isRunning) {
-    statusBox.style.display = 'block';
-    idleBox.style.display = 'none';
-    
-    // Ingest timer loop
-    ingestSeconds = 0;
-    document.getElementById('ingest-time').textContent = '00:00';
-    clearInterval(ingestTimerInterval);
-    ingestTimerInterval = setInterval(() => {
-      ingestSeconds++;
-      const mins = String(Math.floor(ingestSeconds / 60)).padStart(2, '0');
-      const secs = String(ingestSeconds % 60).padStart(2, '0');
-      document.getElementById('ingest-time').textContent = `${mins}:${secs}`;
+      } catch { notify('Could not read the recording. Try again.'); }
+      finally {
+        context?.close();
+        recording = null;
+        question.disabled = busy;
+        refreshState();
+      }
+    };
+    recorder.start();
+    recording = session;
+    $('#recording').hidden = false;
+    $('#recording time').textContent = '00:00';
+    $('#cancel-recording').focus();
+    let elapsed = 0;
+    session.timer = setInterval(() => {
+      elapsed++;
+      $('#recording time').textContent = '00:' + String(elapsed).padStart(2, '0');
+      if (elapsed >= 60) stopVoice(true);
     }, 1000);
-    
-  } else {
-    statusBox.style.display = 'none';
-    idleBox.style.display = 'flex';
-    clearInterval(ingestTimerInterval);
+  } catch {
+    stream?.getTracks().forEach(track => track.stop());
+    notify('Could not record. Check your microphone permissions and browser support.');
+  } finally {
+    requestingMic = false;
+    question.disabled = !!recording;
+    refreshState();
   }
-}
+};
 
-async function checkIngestStatus() {
-  try {
-    const res = await fetch('/api/ingest/status');
-    if (!res.ok) return;
-    const data = await res.json();
-    
-    if (data.status === 'running') {
-      toggleIngestUI(true);
-      document.getElementById('ingest-phase-title').textContent = data.phase || "Parsing Documents";
-      document.getElementById('ingest-phase-desc').textContent = data.message || "Warming up processor...";
-      document.getElementById('ingest-status-badge').className = 'ingest-badge badge-running';
-      document.getElementById('ingest-status-badge').textContent = 'Running';
-      
-      // Update sidebar status
-      document.querySelector('.quick-status .status-dot').className = 'status-dot';
-      document.querySelector('.quick-status .status-dot').style.background = '#3b82f6'; // Blue for loading
-      document.querySelector('.quick-status .status-desc').textContent = 'Rebuilding index...';
-      
-    } else if (data.status === 'success') {
-      if (document.getElementById('ingest-status-box').style.display === 'block') {
-        // Just finished
-        toggleIngestUI(false);
-        alert(data.message || 'Vector Database rebuilt successfully!');
-        loadDocumentList();
-        checkSystemStatus();
-      }
-      
-      // Reset sidebar status
-      document.querySelector('.quick-status .status-dot').style.background = '';
-      document.querySelector('.quick-status .status-dot').className = 'status-dot online';
-      document.querySelector('.quick-status .status-desc').textContent = 'All models online';
-      
-      const lastRun = data.timestamp ? new Date(data.timestamp * 1000).toLocaleTimeString() : 'Unknown';
-      document.getElementById('ingest-last-run').textContent = `Last build: ${lastRun}`;
-      
-    } else if (data.status === 'error') {
-      if (document.getElementById('ingest-status-box').style.display === 'block') {
-        toggleIngestUI(false);
-        alert(`Ingestion Error: ${data.message}`);
-        checkSystemStatus();
-      }
-      document.getElementById('ingest-last-run').textContent = `Index Build failed!`;
-    }
-  } catch (err) {
-    console.error('Ingest status check failed:', err);
-  }
+function stopVoice(send) {
+  if (!recording || recording.recorder.state === 'inactive') return;
+  recording.send = send;
+  recording.recorder.stop();
 }
+$('#cancel-recording').onclick = () => stopVoice(false);
+$('#send-recording').onclick = () => stopVoice(true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopVoice(false); });
+
+refreshState();
+checkStatus();
+loadFiles();
+pollIngest();
