@@ -1,15 +1,14 @@
 from parser import load_all_documents
 from embedding_pipeline import create_chunks, EmbeddingModel
 from langchain_chroma import Chroma
+from runtime_config import DB_PATH
 import os
 import shutil
 
 
 class VectorDatabase:
     def __init__(self, db_path: str = None):
-        if db_path is None:
-            db_path = os.getenv("DB_PATH", r"D:\DRDO PROJECT\RAG Assistant\ChromaDB")
-        self.db_path = db_path
+        self.db_path = DB_PATH if db_path is None else db_path
         self.vector_store = None
         self._embedding_model = None
 
@@ -35,7 +34,7 @@ class VectorDatabase:
             chunks = create_chunks(docs)
 
         if os.path.exists(self.db_path):
-            for _ in range(5):
+            for _ in range(50):
                 try:
                     shutil.rmtree(self.db_path)
                     break

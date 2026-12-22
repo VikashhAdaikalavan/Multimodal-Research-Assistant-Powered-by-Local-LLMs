@@ -10,4 +10,12 @@ wheels/
 .venv
 
 .env
-/RAG_Assistant.exe
+*.exe
+
+# Local models, indexed content and temporary recordings
+/models/whisper-base/
+/ChromaDB/
+/Data/
+temp_audio/
+temp_query_images/
+query.wav

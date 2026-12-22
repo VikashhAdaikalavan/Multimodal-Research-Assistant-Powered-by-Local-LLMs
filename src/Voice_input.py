@@ -2,13 +2,17 @@ import sounddevice as sd
 from scipy.io.wavfile import write
 from faster_whisper import WhisperModel
 
+from runtime_config import whisper_path
+
+
 class VoiceInput:
     def __init__(self):
         self.model = None
 
     def load_model(self): 
         self.model = WhisperModel(
-            "base",
+            whisper_path(),
+            local_files_only=True,
             device="cpu",
             compute_type="int8"
         )

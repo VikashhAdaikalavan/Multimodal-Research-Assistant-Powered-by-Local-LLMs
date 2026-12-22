@@ -3,7 +3,7 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 import os
 import time
-from dotenv import load_dotenv
+from runtime_config import DB_PATH, OLLAMA_NUM_CTX, is_context_limit
 from langchain_ollama import ChatOllama
 from langchain_chroma import Chroma
 from Retriver import Retriever
@@ -15,7 +15,6 @@ from vectordb import VectorDatabase
 from parser import load_all_documents
 import gc
 
-load_dotenv()
 
 # ──────────────────────────────────────────────────────────────
 # Terminal helpers
@@ -75,8 +74,6 @@ def _warn(msg: str):
 # ──────────────────────────────────────────────────────────────
 # Ingest — build / rebuild ChromaDB from scratch
 # ──────────────────────────────────────────────────────────────
-
-DB_PATH = r"D:\DRDO PROJECT\RAG Assistant\ChromaDB"
 
 def run_ingest(embedding_model, retrieval: Retriever) -> None:
     """
@@ -152,36 +149,38 @@ class Chatbot:
     def load_llm(self):
       _typing("\nSpinning up the model ensemble...")
       for name in AGENT_MODELS:
-          self.agents[name] = ChatOllama(model=name, temperature=0.1)
+          self.agents[name] = ChatOllama(model=name, temperature=0.1, num_ctx=OLLAMA_NUM_CTX)
           _ok(f"Agent ready -> {name}")
-      self.judge = ChatOllama(model=JUDGE_MODEL, temperature=0.2)
+      self.judge = ChatOllama(model=JUDGE_MODEL, temperature=0.2, num_ctx=OLLAMA_NUM_CTX)
       _ok(f"Judge  ready -> {JUDGE_MODEL}\n")
       self.llm = list(self.agents.values())[0]
       
       # Load vision model fallback
       try:
-          self.vision_llm = ChatOllama(model="qwen2.5vl:3b", temperature=0.1)
+          self.vision_llm = ChatOllama(model="qwen2.5vl:3b", temperature=0.1, num_ctx=OLLAMA_NUM_CTX)
           _ok("Vision ready -> qwen2.5vl:3b")
       except Exception:
           try:
-              self.vision_llm = ChatOllama(model="llava:latest", temperature=0.1)
+              self.vision_llm = ChatOllama(model="llava:latest", temperature=0.1, num_ctx=OLLAMA_NUM_CTX)
               _ok("Vision ready -> llava:latest")
           except Exception:
               _warn("Vision model could not be loaded")
               self.vision_llm = None
 
     def _query_agents(self, prompt: str) -> dict[str, str]:
-      responses: dict[str, str] = {}
-      for name, llm in self.agents.items():
-          print(f"  -> asking {name}...", end=" ", flush=True)
-          try:
-              result = llm.invoke(prompt)
-              responses[name] = result.content.strip()
-              print("done")
-          except Exception as exc:
-              responses[name] = f"[{name} failed: {exc}]"
-              print("failed")
-      return responses
+        responses = {}
+        for name, llm in self.agents.items():
+            try:
+                answer = llm.invoke(prompt).content.strip()
+                if answer:
+                    responses[name] = answer
+            except Exception as exc:
+                if is_context_limit(exc):
+                    raise
+                _warn(f"{name} failed: {exc}")
+        if not responses:
+            raise RuntimeError("No answers returned. Check that Ollama and the required models are running.")
+        return responses
 
     @staticmethod
     def _judge_prompt(original_question: str, responses: dict[str, str]) -> str:
@@ -198,29 +197,36 @@ class Chatbot:
         {block}
 
         YOUR TASK:
-        1. Compare the three responses against each other.
-        2. Penalise any claims not directly supported by the shared context.
-        3. Pick the best supported facts from all three.
+        1. Compare the available responses.
+        2. Penalise any claims not directly supported by the shared context (except for mathematical calculations/aggregations derived directly from numbers in the context).
+        3. Pick the best supported facts and calculations from the responses.
         4. Write ONE final, synthesised answer that is accurate, coherent, and concise.
         5. Use bullet points or numbered steps where they help clarity.
         6. Output the final answer only — no preamble, no "the best model was…" commentary.
 
         FINAL ANSWER:"""
 
-    def generate_response(self, prompt: str, original_question: str = "") -> str:
-        _thinking_dots("Consulting all three models")
-        responses = self._query_agents(prompt)
-        _thinking_dots("Judge is synthesising the best answer")
-        judge_input = self._judge_prompt(
-            original_question or prompt[:300],
-            responses
-        )
-        try:
-            result = self.judge.invoke(judge_input)
-            return result.content.strip()
-        except Exception as exc:
-            _warn(f"Judge failed ({exc}), falling back to mistral's answer.")
-            return responses.get("mistral", next(iter(responses.values())))
+    def generate_response(self, prompt: str, original_question: str = "", *,
+                          retrieval=None, retrieved_docs=None, search_query=None) -> str:
+        """Shorten the ranked list in place so citations match the final prompt."""
+        while True:
+            responses = {}
+            try:
+                _thinking_dots("Consulting the models")
+                responses = self._query_agents(prompt)
+                judge_input = self._judge_prompt(original_question or prompt[:300], responses)
+                return self.judge.invoke(judge_input).content.strip()
+            except Exception as exc:
+                if (is_context_limit(exc) and retrieval is not None
+                        and retrieved_docs and len(retrieved_docs) > 1):
+                    # Keep the strongest match and the full image or follow-up query.
+                    del retrieved_docs[-max(1, len(retrieved_docs) // 3):]
+                    prompt = retrieval.build_prompt(search_query or original_question, retrieved_docs)
+                    continue
+                if not responses:
+                    raise
+                _warn(f"Final synthesis failed ({exc}). Using a model response.")
+                return responses.get("mistral") or next(iter(responses.values()))
 
 
 # ──────────────────────────────────────────────────────────────
@@ -350,7 +356,13 @@ if __name__ == "__main__":
             else query
         )
 
-        response = chatbot.generate_response(prompt, original_question=user_question)
+        response = chatbot.generate_response(
+            prompt,
+            original_question=user_question,
+            retrieval=retrieval,
+            retrieved_docs=filtered_docs,
+            search_query=query,
+        )
 
         # ── Print answer ───────────────────────────────────────
         _section("ANSWER")

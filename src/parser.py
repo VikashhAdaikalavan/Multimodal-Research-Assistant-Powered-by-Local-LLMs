@@ -2,6 +2,7 @@ from langchain_community.document_loaders import PyPDFLoader
 from Audio_Parser import AudioParser
 from Image_Parser import ImageParser
 import os
+from runtime_config import DATA_FOLDER
 
 # Supported image extensions
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
@@ -19,7 +20,7 @@ def load_all_documents(data_folder: str = None):
     """
 
     if data_folder is None:
-        data_folder = os.getenv("DATA_FOLDER", r"D:\DRDO PROJECT\RAG Assistant\Data")
+        data_folder = DATA_FOLDER
 
     all_documents = []
 

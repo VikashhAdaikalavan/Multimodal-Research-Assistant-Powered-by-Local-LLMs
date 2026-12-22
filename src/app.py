@@ -7,18 +7,10 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import time
 import threading
 import gc
-from dotenv import load_dotenv
+from runtime_config import DATA_FOLDER, DB_PATH, OLLAMA_NUM_CTX, STATIC_DIR, is_context_limit
 from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import json
-
-# Load environment configuration
-# Respect the paths selected by the desktop launcher or the calling process.
-load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
-
-# Set up paths
-DB_PATH = os.getenv("DB_PATH", r"D:\DRDO PROJECT\RAG Assistant\ChromaDB")
-DATA_FOLDER = os.getenv("DATA_FOLDER", r"D:\DRDO PROJECT\RAG Assistant\Data")
 
 # Ensure folders exist
 os.makedirs(DATA_FOLDER, exist_ok=True)
@@ -150,14 +142,14 @@ def load_resources_bg():
         # Load vision model (qwen2.5vl:3b or fallback to llava)
         try:
             print("Spinning up vision model: qwen2.5vl:3b...")
-            vision_llm = ChatOllama(model="qwen2.5vl:3b", temperature=0.1)
+            vision_llm = ChatOllama(model="qwen2.5vl:3b", temperature=0.1, num_ctx=OLLAMA_NUM_CTX)
             # Test invocation to check if model works / exists
             vision_llm.invoke("Hi")
             print("[OK] Vision model qwen2.5vl:3b loaded.")
         except Exception as e:
             print(f"[WARN] Failed to load qwen2.5vl:3b ({e}). Trying llava:latest...")
             try:
-                vision_llm = ChatOllama(model="llava:latest", temperature=0.1)
+                vision_llm = ChatOllama(model="llava:latest", temperature=0.1, num_ctx=OLLAMA_NUM_CTX)
                 vision_llm.invoke("Hi")
                 print("[OK] Vision model llava:latest loaded.")
             except Exception as e2:
@@ -260,34 +252,42 @@ def condense_query(llm, history_json: str, query: str) -> str:
         if not history or not isinstance(history, list):
             return query
             
-        # Format history turns for context
-        history_str = ""
-        # Only take the last 10 messages (5 turns) to keep context concise
-        for msg in history[-10:]:
-            role = "User" if msg.get("role") == "user" else "Assistant"
-            content = msg.get("content", "")
-            if "Voice Recording sent" in content:
-                continue
-            history_str += f"{role}: {content}\n"
-            
-        if not history_str.strip():
-            return query
+        # Keep trying with shorter history if it fails due to context size
+        history_len = min(10, len(history))
+        while history_len > 0:
+            history_str = ""
+            for msg in history[-history_len:]:
+                role = "User" if msg.get("role") == "user" else "Assistant"
+                content = msg.get("content", "")
+                if "Voice Recording sent" in content:
+                    continue
+                history_str += f"{role}: {content}\n"
 
-        prompt = (
-            "Given the following conversation history and a follow-up question, "
-            "rephrase the follow-up question to be a standalone question (in English) "
-            "that can be used to query a vector database. Do NOT answer the question, "
-            "just output the standalone question and nothing else.\n\n"
-            f"Conversation History:\n{history_str}\n"
-            f"Follow-up Question: {query}\n"
-            "Standalone Question:"
-        )
-        response = llm.invoke(prompt)
-        condensed = response.content.strip()
-        if (condensed.startswith('"') and condensed.endswith('"')) or (condensed.startswith("'") and condensed.endswith("'")):
-            condensed = condensed[1:-1].strip()
-        print(f"Conversational Context - Rephrased: '{query}' -> '{condensed}'")
-        return condensed
+            if not history_str.strip():
+                return query
+
+            prompt = (
+                "Given the following conversation history and a follow-up question, "
+                "rephrase the follow-up question to be a standalone question (in English) "
+                "that can be used to query a vector database. Do NOT answer the question, "
+                "just output the standalone question and nothing else.\n\n"
+                f"Conversation History:\n{history_str}\n"
+                f"Follow-up Question: {query}\n"
+                "Standalone Question:"
+            )
+            try:
+                response = llm.invoke(prompt)
+                condensed = response.content.strip()
+                if (condensed.startswith('"') and condensed.endswith('"')) or (condensed.startswith("'") and condensed.endswith("'")):
+                    condensed = condensed[1:-1].strip()
+                return condensed or query
+            except Exception as e:
+                if is_context_limit(e):
+                    history_len -= 2
+                    print(f"Condense query context size exceeded. Reducing history depth to {history_len} and retrying.")
+                else:
+                    raise
+        return query
     except Exception as e:
         print(f"Failed to condense query with history: {e}")
         return query
@@ -357,7 +357,13 @@ async def query_endpoint(
             else query_processed
         )
         
-        response = chatbot.generate_response(prompt, original_question=user_question)
+        response = chatbot.generate_response(
+            prompt,
+            original_question=user_question,
+            retrieval=retrieval,
+            retrieved_docs=retrieved_docs,
+            search_query=query_processed,
+        )
         
         # Format sources
         sources = []
@@ -439,7 +445,13 @@ async def voice_query_endpoint(
             }
             
         prompt = retrieval.build_prompt(query_processed, retrieved_docs)
-        response = chatbot.generate_response(prompt, original_question=query)
+        response = chatbot.generate_response(
+            prompt,
+            original_question=query,
+            retrieval=retrieval,
+            retrieved_docs=retrieved_docs,
+            search_query=query_processed,
+        )
         
         sources = []
         for doc, score in retrieved_docs:
@@ -553,6 +565,11 @@ def get_ingest_status():
 # Serve static frontend files
 from fastapi.staticfiles import StaticFiles
 
-static_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-os.makedirs(static_path, exist_ok=True)
-app.mount("/", StaticFiles(directory=static_path, html=True), name="static")
+app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+
+if __name__ == "__main__":
+    import uvicorn
+    host = os.getenv("HOST", "127.0.0.1")
+    port = int(os.getenv("PORT", "8000"))
+    print(f"Starting server on http://{host}:{port}")
+    uvicorn.run(app, host=host, port=port)

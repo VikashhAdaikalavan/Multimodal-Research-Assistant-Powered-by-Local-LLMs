@@ -1,24 +1,29 @@
-from langchain_text_splitters import TokenTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 
+from runtime_config import EMBEDDING_DIR
+
+
 def create_chunks(documents):
-    splitter = TokenTextSplitter(
-        chunk_size=200,
-        chunk_overlap=50
-    ) 
+    # Split locally without fetching a tokenizer on the first indexing run.
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=800,   # ~200 tokens worth of characters
+        chunk_overlap=200
+    )
     chunked_documents = splitter.split_documents(documents)
     return chunked_documents
+
 
 class EmbeddingModel:
     def __init__(self):
         self.embedding_model = None
+
     def load_model(self):
         self.embedding_model = HuggingFaceEmbeddings(
-            model_name="../models/all-MiniLM-L6-v2",
-            model_kwargs={
-            "local_files_only": True
-    }
+            model_name=str(EMBEDDING_DIR),
+            model_kwargs={"local_files_only": True}
         )
+
     def get_embedding_model(self):
         return self.embedding_model
 

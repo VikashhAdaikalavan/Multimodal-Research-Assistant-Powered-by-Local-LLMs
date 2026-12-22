@@ -1,4 +1,4 @@
-import os
+from runtime_config import DB_PATH
 from langchain_chroma import Chroma
 import gc
 
@@ -8,7 +8,7 @@ class Retriever:
 
     def load_vector_store(self, embedding_model):
         self.vector_store = Chroma(
-            persist_directory=os.getenv("DB_PATH", r"D:\DRDO PROJECT\RAG Assistant\ChromaDB"),
+            persist_directory=DB_PATH,
             embedding_function=embedding_model
         )
 
@@ -46,7 +46,7 @@ class Retriever:
 
                 RULES — follow these without exception:
                 1. Every factual claim must be traceable to the context below.
-                2. Do NOT add background knowledge, assumptions, or definitions that are absent from the context.
+                2. Do NOT add background knowledge, assumptions, or definitions that are absent from the context (mathematical operations or calculations requested by the user are permitted if based entirely on data in the context).
                 3. If the context does not cover the question, say exactly:
                 "I couldn't find that in the uploaded documents."
                 4. Never infer meanings of symbols or variables unless the context defines them.
@@ -54,6 +54,7 @@ class Retriever:
                 6. Be concise yet thorough; use bullet points or numbered lists where they aid clarity.
                 7. Output only the final answer — no meta-commentary or thinking aloud.
                 8. For image queries: rely on the context chunks; use the image description only to frame the question.
+                9. If the user asks for a calculation, aggregation, or mathematical comparison (e.g., sum, average, difference, ratio, etc.), perform the operations using the numbers from the context. Show your step-by-step calculations and state the final result clearly.
 
                 CONTEXT:
                 {context_blocks}

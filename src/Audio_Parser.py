@@ -1,13 +1,17 @@
 from faster_whisper import WhisperModel
 from langchain_core.documents import Document
 
+from runtime_config import whisper_path
+
+
 class AudioParser:
     def __init__(self):
         self.model = None
 
     def load_model(self):
         self.model = WhisperModel(
-            "base",
+            whisper_path(),
+            local_files_only=True,
             device="cpu",
             compute_type="int8"
         )
