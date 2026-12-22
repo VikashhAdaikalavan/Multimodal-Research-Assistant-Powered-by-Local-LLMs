@@ -8,7 +8,9 @@ For example, start with *“What do these papers agree on?”* Then ask *“Wher
 
 ## Set up Ollama
 
-Both the Windows app and the source version use [Ollama](https://ollama.com/download). Install it, open it, and run these commands in a terminal to download the models. You only need to do this once.
+Both the Windows app and the source version use [Ollama](https://ollama.com/download). On Windows, run `Setup_Ollama.bat` from the project folder to install Ollama and download any missing models.
+
+For manual setup, install Ollama, open it, and run these commands once in a terminal.
 
 ```sh
 ollama pull mistral
@@ -21,7 +23,7 @@ Keep Ollama running while you use the assistant. If it isn't already running, st
 
 ## Run the Windows app
 
-If you have the Windows build, keep `RAG_Assistant.exe` next to the supplied `models` folder. Double-click the executable and leave its window open while you work. If the browser doesn't open automatically, go to [http://127.0.0.1:8000](http://127.0.0.1:8000).
+If you have the Windows build, put `RAG_Assistant.exe` in a writable folder. Double-click it and leave its window open while you work. The app stores your files and index next to the executable. If the browser doesn't open automatically, go to [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
 You can skip the Python setup and [ask your first question](#ask-your-first-question).
 
@@ -54,6 +56,10 @@ uv run --frozen python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Keep the terminal open while you work and press `Ctrl+C` to stop the server. Stay connected to the internet during the first startup and indexing pass so any remaining model files can download.
+
+### Build the Windows app
+
+With uv installed, run `build_exe.bat` from the project folder on Windows. The first build needs internet access for any missing dependencies and speech model files. It creates `dist\RAG_Assistant.exe` with the interface, text search, and speech models bundled. Ollama runs separately on the computer where you use the app.
 
 ## Ask your first question
 
