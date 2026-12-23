@@ -52,21 +52,21 @@ uv run python launcher.py
 
 The launcher opens [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser. On Windows it also starts Ollama if needed. Stay online the first time so the speech model can download. Press `Ctrl+C` to stop the server.
 
-By default, the launcher stores your files in `Data` and your search index in `ChromaDB` inside the project folder. You can leave `.env` as it is.
+### Where your files are stored
+
+You can run the app from a fresh clone without creating or editing an `.env` file. Both the launcher and Uvicorn use the folders next to `launcher.py`. The app creates them if they are missing.
+
+* `Data` holds your documents, images and recordings.
+* `ChromaDB` holds the search index. Keep it separate from your documents because rebuilding the index replaces this folder.
+
+To check the paths in use, open **System details** and look under **Local storage**.
+
+If you have an older checkout with an `.env` file, remove the `DATA_FOLDER` and `DB_PATH` lines to use the project folders. If you use custom storage, set those variables in your shell before starting the app.
 
 <details>
 <summary>Run Uvicorn directly (optional)</summary>
 
-Start Ollama first. Direct server startup reads the paths in the project's `.env` file. Replace any machine-specific paths with these values before running from `src`.
-
-```dotenv
-DATA_FOLDER=../Data
-DB_PATH=../ChromaDB
-```
-
-These paths are relative to the `src` folder. Keep `DB_PATH` separate from your original files because rebuilding the index replaces that folder.
-
-From the project folder, run these commands.
+Start Ollama first. From the project folder, run these commands.
 
 ```sh
 cd src
