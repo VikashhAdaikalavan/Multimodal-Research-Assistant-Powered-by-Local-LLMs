@@ -21,6 +21,8 @@ ollama pull qwen2.5vl:3b
 
 ## Run the Windows app
 
+Download `RAG_Assistant_Package_share.zip` from [Releases](https://github.com/VikashhAdaikalavan/Multimodal-Research-Assistant-Powered-by-Local-LLMs/releases) and extract the whole folder. Run `Setup_Ollama.bat` once on a new computer. If you already have a library, keep your existing `Data` and `ChromaDB` folders when you update the app.
+
 Put `RAG_Assistant.exe` in a writable folder. Double-click it and leave its window open while you work. The app starts Ollama if needed, opens your browser and stores your files and index next to the executable. If the browser doesn't open automatically, go to [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
 You can skip the Python setup and [ask your first question](#ask-your-first-question).

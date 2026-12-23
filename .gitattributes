@@ -1,0 +1,6 @@
+# Keep local libraries and machine settings out of source archives.
+/.env export-ignore
+/Data export-ignore
+/ChromaDB export-ignore
+/Extradata export-ignore
+"/Image Queries" export-ignore

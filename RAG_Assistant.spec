@@ -118,8 +118,6 @@ hidden_imports = [
 
     # ── PDF loader ────────────────────────────────────────────────────────────
     'pypdf',
-    'pymupdf',
-    'fitz',
 
     # ── Audio / Whisper ───────────────────────────────────────────────────────
     'faster_whisper',
@@ -168,6 +166,9 @@ a = Analysis(
     hooksconfig={},
     runtime_hooks=[],
     excludes=[
+        # PyPDFLoader uses pypdf. Skip the optional MuPDF backend.
+        'pymupdf',
+        'fitz',
         # Exclude things we definitely don't need to keep size down
         'matplotlib',
         'tkinter',
@@ -188,6 +189,24 @@ a = Analysis(
 )
 
 # ── PYZ archive ───────────────────────────────────────────────────────────────
+# Windows accepts WAV recordings. Use SciPy instead of shipping PyAV's video
+# codecs. Filter the final collection because optional hooks can also add PyAV.
+wav_reader = os.path.join(PROJECT_ROOT, 'windows', 'wav_audio.py')
+if not {'faster_whisper.audio', 'scipy.io.wavfile', 'scipy.signal'} <= {item[0] for item in a.pure}:
+    raise RuntimeError("Check WAV reader dependencies before packaging")
+a.pure = [
+    (name, wav_reader if name == 'faster_whisper.audio' else path, kind)
+    for name, path, kind in a.pure
+    if name != 'av' and not name.startswith('av.')
+]
+
+def without_pyav(entries):
+    return [item for item in entries if not item[0].replace('\\', '/').lower().startswith(
+        ('av/', 'av.libs/', 'av-', 'avcodec-', 'avformat-', 'avutil-')
+    )]
+
+a.binaries = without_pyav(a.binaries)
+a.datas = without_pyav(a.datas)
 pyz = PYZ(a.pure)
 
 # ── Single-file EXE ───────────────────────────────────────────────────────────
