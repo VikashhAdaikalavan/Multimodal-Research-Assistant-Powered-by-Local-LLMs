@@ -16,4 +16,4 @@ if errorlevel 1 (
 )
 
 echo Built dist\RAG_Assistant.exe
-echo Start Ollama before running the application.
+echo Run Setup_Ollama.bat once on a new computer, then double-click the executable.

@@ -19,15 +19,15 @@ ollama pull qwen3:4b
 ollama pull qwen2.5vl:3b
 ```
 
-Keep Ollama running while you use the assistant. If it isn't already running, start it with `ollama serve` in a separate terminal.
-
 ## Run the Windows app
 
-If you have the Windows build, put `RAG_Assistant.exe` in a writable folder. Double-click it and leave its window open while you work. The app stores your files and index next to the executable. If the browser doesn't open automatically, go to [http://127.0.0.1:8000](http://127.0.0.1:8000).
+Put `RAG_Assistant.exe` in a writable folder. Double-click it and leave its window open while you work. The app starts Ollama if needed, opens your browser and stores your files and index next to the executable. If the browser doesn't open automatically, go to [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
 You can skip the Python setup and [ask your first question](#ask-your-first-question).
 
 ## Run from source
+
+Keep Ollama running while you use the assistant. If it isn't already running, start it with `ollama serve` in a separate terminal.
 
 Install [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Then download the project and install its dependencies with Python 3.13.
 
