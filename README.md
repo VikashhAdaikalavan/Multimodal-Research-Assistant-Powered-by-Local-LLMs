@@ -1,63 +1,61 @@
 # Multimodal Research Assistant
 
-The Multimodal Research Assistant lets you ask questions across a collection of PDFs, images, and WAV recordings. It searches your files for relevant material and uses language models running on your computer to write an answer.
+Ask questions about PDFs, images and WAV recordings on your computer. You can type a question, record it or attach an image. When the app finds a match, you can read the relevant passages alongside the answer.
 
-You can type a question, ask it out loud, or attach an image. When the assistant finds a match, you can read the original passages alongside the answer and check the context for yourself.
-
-For example, start with *“What do these papers agree on?”* Then ask *“Where do their conclusions differ?”* The assistant keeps track of the conversation until you start a new chat or refresh the page.
+For example, ask "What do these papers agree on?" and follow up with "Where do they disagree?" The app remembers the conversation until you start a new chat or refresh the page.
 
 ## Choose how to run it
 
-- **[Download the Windows ZIP](#run-the-windows-zip)** to use the app on Windows 10 or 11 (64-bit). You don't need Python, Git or a terminal.
-- **[Clone and run locally](#clone-and-run-locally)** to work with the source code. You'll need Git and uv.
+- [Run the Windows ZIP](#run-the-windows-zip) on Windows 10 or 11 (64-bit). You don't need to install Python or Git.
+- [Clone and run locally](#clone-and-run-locally) if you want to work with the source code.
 
-Choose one method. Both use Ollama to run models on your computer. Allow several gigabytes of free disk space and an internet connection for the initial downloads.
+Both versions use Ollama to run models locally. The first setup needs an internet connection and several gigabytes of free disk space.
 
 ## Run the Windows ZIP
 
 ### First time
 
-1. [Download RAG_Assistant_Package_share.zip](https://github.com/VikashhAdaikalavan/Multimodal-Research-Assistant-Powered-by-Local-LLMs/releases/latest/download/RAG_Assistant_Package_share.zip). On the [Releases page](https://github.com/VikashhAdaikalavan/Multimodal-Research-Assistant-Powered-by-Local-LLMs/releases), choose this file under **Assets**. GitHub's **Source code (zip)** contains the project files and has no executable.
-2. Right-click the ZIP, choose **Extract All**, and open the extracted `RAG_Assistant` folder. Keep the files together in a folder you can write to.
-3. Double-click **`Setup_Ollama.bat`**. It installs Ollama if needed and downloads any missing models. Wait for the message **Ollama and all four models are ready**. If Windows blocks the setup script, follow [Manual Ollama setup](#manual-ollama-setup).
-4. Double-click **`RAG_Assistant.exe`**. Leave the console window open while you work. Your browser opens automatically. Check **System details** for loading progress, then [ask your first question](#ask-your-first-question).
+1. [Download RAG_Assistant_Package_share.zip](https://github.com/VikashhAdaikalavan/Multimodal-Research-Assistant-Powered-by-Local-LLMs/releases/latest/download/RAG_Assistant_Package_share.zip). You can also find it under **Assets** on the [Releases page](https://github.com/VikashhAdaikalavan/Multimodal-Research-Assistant-Powered-by-Local-LLMs/releases). The **Source code (zip)** download has no EXE.
+2. Right-click the ZIP, choose **Extract All** and open the extracted `RAG_Assistant` folder.
+3. Double-click `Setup_Ollama.bat`. It installs Ollama and downloads any missing models. Wait until it says "Ollama and all four models are ready." If Windows blocks the script, [set up Ollama manually](#manual-ollama-setup).
+4. Double-click `RAG_Assistant.exe` and leave the console open. Your browser opens automatically. You can check loading progress in **System details**.
 
-### Every time after that
+### Next time
 
-Double-click **`RAG_Assistant.exe`**. The app starts local Ollama if needed. If the browser doesn't open, visit [http://127.0.0.1:8000](http://127.0.0.1:8000). Press `Ctrl+C` in the console to stop the app.
+Double-click `RAG_Assistant.exe`. The app starts Ollama if needed. If the browser doesn't open, visit [http://127.0.0.1:8000](http://127.0.0.1:8000). Press `Ctrl+C` in the console to stop the app.
 
-**Updating an existing installation?** Close the app and back up the `Data` and `ChromaDB` folders beside the old EXE. Replace the executable and setup scripts in that folder. Keep both library folders so you can continue using your files and index.
+To update the app, close it and back up the `Data` and `ChromaDB` folders beside the EXE. Replace only the EXE and the two setup scripts. This keeps your files and search index in place.
 
 ## Clone and run locally
 
 ### 1. Clone the repository and install dependencies
 
-Install [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Open a terminal in the folder where you want to keep the project and run these commands.
+Install [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/). The project uses Python 3.13, which uv can install for you. Open a terminal in the folder where you want to keep the project and run these commands.
 
 ```sh
 git clone https://github.com/VikashhAdaikalavan/Multimodal-Research-Assistant-Powered-by-Local-LLMs.git research-assistant
 cd research-assistant
-uv sync --frozen --python 3.13
+uv sync
 ```
 
 ### 2. Set up Ollama once
 
-On Windows, double-click **`Setup_Ollama.bat`** in the cloned `research-assistant` folder. Wait for it to finish. On other systems, follow [Manual Ollama setup](#manual-ollama-setup) and keep Ollama running.
+On Windows, double-click `Setup_Ollama.bat` in the `research-assistant` folder and wait for it to finish. On other systems, [set up Ollama manually](#manual-ollama-setup) and keep it running.
 
 ### 3. Start the app
 
-Run this command from the `research-assistant` folder, where `launcher.py` lives.
+Run this command from the `research-assistant` folder each time you want to start the app.
 
 ```sh
-uv run --frozen python launcher.py
+uv run python launcher.py
 ```
 
-The launcher opens [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser. On Windows it also starts local Ollama if needed. Stay online during the first startup so the speech model can download. The launcher uses `Data` and `ChromaDB` in the project folder by default. No `.env` edits are needed for this command.
+The launcher opens [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser. On Windows it also starts Ollama if needed. Stay online the first time so the speech model can download. Press `Ctrl+C` to stop the server.
 
-**Next time**, open a terminal in `research-assistant` and run the same command. Press `Ctrl+C` to stop the server.
+By default, the launcher stores your files in `Data` and your search index in `ChromaDB` inside the project folder. You can leave `.env` as it is.
 
 <details>
-<summary>Optional developer setup — run Uvicorn directly</summary>
+<summary>Run Uvicorn directly (optional)</summary>
 
 Start Ollama first. Direct server startup reads the paths in the project's `.env` file. Replace any machine-specific paths with these values before running from `src`.
 
@@ -72,7 +70,7 @@ From the project folder, run these commands.
 
 ```sh
 cd src
-uv run --frozen python -m uvicorn app:app --host 127.0.0.1 --port 8000
+uv run python -m uvicorn app:app
 ```
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000) manually. Press `Ctrl+C` to stop the server.
@@ -92,7 +90,7 @@ ollama pull qwen3:4b
 ollama pull qwen2.5vl:3b
 ```
 
-Run `ollama list` to check that all four models are available. Then double-click `RAG_Assistant.exe` for the Windows ZIP or run `uv run --frozen python launcher.py` from your clone.
+Run `ollama list` to check that all four models are available. Then double-click `RAG_Assistant.exe` for the Windows ZIP or run `uv run python launcher.py` from your clone.
 
 ## Ask your first question
 
